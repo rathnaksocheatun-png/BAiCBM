@@ -82,8 +82,14 @@ async function initDatabase() {
         id SERIAL PRIMARY KEY,
         username VARCHAR(40) NOT NULL UNIQUE,
         pass_hash TEXT NOT NULL,
+        email VARCHAR(320) UNIQUE,
+        google_sub VARCHAR(255) UNIQUE,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS email VARCHAR(320);
+      ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS google_sub VARCHAR(255);
+      CREATE UNIQUE INDEX IF NOT EXISTS baicbm_users_email_unique ON baicbm_users (LOWER(email)) WHERE email IS NOT NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS baicbm_users_google_sub_unique ON baicbm_users (google_sub) WHERE google_sub IS NOT NULL;
       ALTER TABLE baicbm_projects ADD COLUMN IF NOT EXISTS owner_id INTEGER;
       ALTER TABLE baicbm_skills ADD COLUMN IF NOT EXISTS owner_id INTEGER;
     `);
@@ -117,6 +123,64 @@ const PUBLIC_FILES = { '/login': 'login.html', '/js/login.js': 'js/login.js', '/
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 app.get(Object.keys(PUBLIC_FILES), (req, res) => res.sendFile(path.join(publicDir, PUBLIC_FILES[req.path])));
 app.post('/api/auth/login', auth.login);
+const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
+const GOOGLE_CLIENT_SECRET = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+const GOOGLE_REDIRECT_URI = (process.env.GOOGLE_REDIRECT_URI || 'https://baicbm.up.railway.app/auth/google/callback').trim();
+const oauthStates = new Map();
+app.get('/auth/google', (req, res) => {
+  if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) return res.redirect('/login?google=not-configured');
+  const state = require('crypto').randomBytes(32).toString('base64url');
+  oauthStates.set(state, Date.now() + 10 * 60 * 1000);
+  for (const [key, expires] of oauthStates) if (expires < Date.now()) oauthStates.delete(key);
+  res.cookie ? null : null;
+  res.setHeader('Set-Cookie', `baicbm_oauth_state=${state}; Path=/auth/google/callback; HttpOnly; SameSite=Lax; Secure; Max-Age=600`);
+  const params = new URLSearchParams({ client_id: GOOGLE_CLIENT_ID, redirect_uri: GOOGLE_REDIRECT_URI, response_type: 'code', scope: 'openid email profile', state, prompt: 'select_account' });
+  res.redirect('https://accounts.google.com/o/oauth2/v2/auth?' + params.toString());
+});
+app.get('/auth/google/callback', async (req, res) => {
+  const cookies = String(req.headers.cookie || '').split(';').map(v => v.trim());
+  const stateCookie = cookies.find(v => v.startsWith('baicbm_oauth_state='));
+  const cookieState = stateCookie ? stateCookie.slice('baicbm_oauth_state='.length) : '';
+  const state = String(req.query.state || '');
+  const expires = oauthStates.get(state);
+  oauthStates.delete(state);
+  res.setHeader('Set-Cookie', 'baicbm_oauth_state=; Path=/auth/google/callback; HttpOnly; SameSite=Lax; Secure; Max-Age=0');
+  if (!state || !cookieState || state !== cookieState || !expires || expires < Date.now()) return res.redirect('/login?google=invalid-state');
+  if (req.query.error || !req.query.code) return res.redirect('/login?google=cancelled');
+  if (!pool || !dbReady) return res.redirect('/login?google=db-unavailable');
+  try {
+    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ code: String(req.query.code), client_id: GOOGLE_CLIENT_ID, client_secret: GOOGLE_CLIENT_SECRET, redirect_uri: GOOGLE_REDIRECT_URI, grant_type: 'authorization_code' })
+    });
+    if (!tokenResponse.ok) throw new Error('Google token exchange failed');
+    const tokens = await tokenResponse.json();
+    if (!tokens.id_token) throw new Error('Google did not return an ID token');
+    const verifyResponse = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(tokens.id_token));
+    if (!verifyResponse.ok) throw new Error('Google ID token verification failed');
+    const profile = await verifyResponse.json();
+    if (profile.aud !== GOOGLE_CLIENT_ID || !['accounts.google.com', 'https://accounts.google.com'].includes(profile.iss) || Number(profile.exp) * 1000 <= Date.now() || profile.email_verified !== 'true' || !profile.sub || !profile.email) throw new Error('Google account verification failed');
+    const email = String(profile.email).trim().toLowerCase();
+    let found = await pool.query('SELECT id, username, pass_hash FROM baicbm_users WHERE google_sub = $1 OR LOWER(email) = $2 LIMIT 1', [profile.sub, email]);
+    let user = found.rows[0];
+    if (user) {
+      await pool.query('UPDATE baicbm_users SET email = COALESCE(email, $1), google_sub = COALESCE(google_sub, $2) WHERE id = $3', [email, profile.sub, user.id]);
+    } else {
+      const base = (email.split('@')[0].toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 30) || 'googleuser').replace(/^[^a-z0-9]+/, '') || 'googleuser';
+      let username = base, n = 1;
+      while ((await pool.query('SELECT 1 FROM baicbm_users WHERE username = $1', [username])).rowCount) username = (base.slice(0, 34) + n++).slice(0, 40);
+      const passHash = await auth.hashPassword(require('crypto').randomBytes(48).toString('hex'));
+      const created = await pool.query('INSERT INTO baicbm_users (username, pass_hash, email, google_sub) VALUES ($1,$2,$3,$4) RETURNING id, username, pass_hash', [username, passHash, email, profile.sub]);
+      user = created.rows[0];
+    }
+    auth.issueExternal(req, res, user);
+    res.redirect('/');
+  } catch (err) {
+    console.error('[GOOGLE_OAUTH]', err.message);
+    res.redirect('/login?google=failed');
+  }
+});
+
 
 // Everything registered after this line needs a valid session.
 app.use(async (req, res, next) => {
