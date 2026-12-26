@@ -1,3 +1,13 @@
+tailwind.config = {
+      theme: { extend: {
+        fontFamily: { sans: ['"Noto Sans Khmer"', '"Plus Jakarta Sans"', 'system-ui', 'sans-serif'] },
+        colors: { slate: {
+          300: '#c9d0dc', 400: '#9aa3b2', 500: '#7a8393',
+          600: '#3a4150', 700: '#272c38', 800: '#181b24', 900: '#0f1117', 950: '#08090d'
+        } }
+      } }
+    };
+
 // ==================== STATE & CONSTANTS ====================
     const SAMPLE_SLIDES = [
       {
@@ -81,9 +91,9 @@
         btn_attach_audio: 'ភ្ជាប់ Audio',
         btn_copy_kiri_prompt: 'Copy Prompt ទៅ KiriTTS MCP',
         preview_title: 'Live Video Preview',
-        btn_play: 'ចាក់មើល',
-        btn_pause: 'ផ្អាក',
-        btn_export_vid: 'Generate Video',
+        btn_play: 'Play Preview',
+        btn_pause: 'Pause',
+        btn_export_vid: 'Export Video (.webm)',
         claude_sub: 'ទម្រង់ XML + MCP Tool Hooks + SKILL.md',
         gemini_sub: 'ទម្រង់ YAML Frontmatter + Bundled Scripts',
         lbl_skill_name: 'ឈ្មោះ Skill',
@@ -180,14 +190,17 @@
       mcpTarget: 'claude',
       wizChar: 'Doraemon (Nobita, Gian, Suneo)',
       wizEnding: 'Open-Loop (ភ្ជាប់ត្រឡប់ទៅដើមវីដេអូវិញ)',
-      wizOpen: false
+      wizOpen: true
     };
 
     // ==================== UTILITIES ====================
     function showToast(msg, type = 'info') {
       const box = document.getElementById('toast-box');
       const el = document.createElement('div');
-      el.className = `toast ${type}`;
+      const border = type === 'ok' ? 'border-emerald-500/50 text-emerald-200'
+                   : type === 'warn' ? 'border-amber-500/50 text-amber-200'
+                   : 'border-cyan-500/50 text-cyan-200';
+      el.className = `toast-enter pointer-events-auto glass ${border} px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl`;
       el.textContent = msg;
       box.appendChild(el);
       setTimeout(() => { el.remove(); }, 2800);
@@ -244,7 +257,9 @@
     function applyLanguage() {
       const dict = I18N[state.lang];
       document.documentElement.lang = state.lang;
-            document.querySelectorAll('[data-i18n]').forEach(el => {
+      document.getElementById('lbl-tagline').textContent = dict.tagline;
+      document.getElementById('lbl-lang-btn').textContent = state.lang === 'km' ? 'EN' : 'ខ្មែរ';
+      document.querySelectorAll('[data-i18n]').forEach(el => {
         const key = el.getAttribute('data-i18n');
         if (dict[key]) el.textContent = dict[key];
       });
@@ -280,15 +295,15 @@
       state.slides.forEach((s, idx) => {
         preloadSlideImage(s);
         const card = document.createElement('div');
-        card.className = 'slide';
+        card.className = 'relative group rounded-xl overflow-hidden border border-slate-700 bg-slate-900 aspect-[4/3]';
         const safeName = escapeHtml(s.name);
         card.innerHTML = `
-          <img src="${s.src}" alt="${safeName}">
-          <div class="slide-cap">
-            <span>#${idx + 1} ${safeName}</span>
+          <img src="${s.src}" alt="${safeName}" class="w-full h-full object-cover">
+          <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-2 py-1 flex items-center justify-between">
+            <span class="text-[10px] font-semibold text-white truncate">#${idx + 1} ${safeName}</span>
           </div>
-          <button type="button" data-del-slide="${s.id}" aria-label="${state.lang === 'km' ? 'លុបរូបភាពនេះ' : 'Remove this image'}" class="slide-del">
-            <span aria-hidden="true">×</span>
+          <button data-del-slide="${s.id}" aria-label="${state.lang === 'km' ? 'លុបរូបភាពនេះ' : 'Remove this image'}" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/70 hover:bg-rose-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
           </button>
         `;
         grid.appendChild(card);
@@ -592,18 +607,18 @@
       const stream = canvas.captureStream(30);
       const chunks = [];
       let mr;
-      const mime = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm']
-        .find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
-      mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      try {
+        mr = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9' });
+      } catch (_) {
+        mr = new MediaRecorder(stream);
+      }
       mr.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
       mr.onstop = () => {
-        const type = mr.mimeType || mime || 'video/webm';
-        const ext = type.includes('mp4') ? 'mp4' : 'webm';
-        const blob = new Blob(chunks, { type });
+        const blob = new Blob(chunks, { type: 'video/webm' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `BAiCBM_${state.vmode}_${state.aspect.replace(':', 'x')}.${ext}`;
+        a.download = `BAiCBM_${state.vmode}_${state.aspect.replace(':', 'x')}.webm`;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -611,7 +626,7 @@
         state.recording = false;
         wrap.classList.add('hidden');
         bar.style.width = '0%';
-        showToast(state.lang === 'km' ? `បង្កើត Video (.${ext}) ជោគជ័យ!` : `Video (.${ext}) generated!`, 'ok');
+        showToast(state.lang === 'km' ? 'Export វីដេអូ (.webm) ជោគជ័យ!' : 'Video (.webm) exported!', 'ok');
       };
 
       const start = performance.now();
@@ -639,9 +654,9 @@
         const active = activeSet.has(item);
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.type = 'button';
-        btn.className = active ? 'chip is-active' : 'chip';
-        btn.setAttribute('aria-pressed', active);
+        btn.className = active
+          ? `px-2.5 py-1 rounded-md text-[11px] font-mono font-semibold border ${colorClass}`
+          : 'px-2.5 py-1 rounded-md text-[11px] font-mono border border-slate-700 bg-slate-900 text-slate-400 hover:text-white';
         btn.textContent = item;
         btn.addEventListener('click', () => {
           if (activeSet.has(item)) activeSet.delete(item);
@@ -694,7 +709,9 @@ ${rules.map((r, i) => `${i + 1}. ${r}`).join('\n')}
       const badge = document.getElementById('c-validator');
       const ok = name.length >= 3 && desc.length >= 15 && rules.length >= 1;
       badge.textContent = ok ? 'Valid ✓' : 'Needs details';
-      badge.className = ok ? 'badge ok' : 'badge warn';
+      badge.className = ok
+        ? 'text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold'
+        : 'text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-semibold';
     }
 
     function updateGeminiSkill() {
@@ -734,7 +751,9 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
       const badge = document.getElementById('g-validator');
       const ok = name.length >= 3 && desc.length >= 15 && steps.length >= 2;
       badge.textContent = ok ? 'Valid ✓' : 'Add ≥2 steps';
-      badge.className = ok ? 'badge ok' : 'badge warn';
+      badge.className = ok
+        ? 'text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold'
+        : 'text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-semibold';
     }
 
     // ==================== MCP HUB ====================
@@ -767,16 +786,21 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
       document.getElementById('mcp-config-output').textContent = json;
       document.querySelectorAll('.mcp-target-btn').forEach(btn => {
         const active = btn.dataset.mcptarget === state.mcpTarget;
-        btn.classList.toggle('is-active', active);
+        btn.className = active
+          ? 'mcp-target-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/20 border border-amber-500/40 text-amber-200'
+          : 'mcp-target-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 border border-slate-700 text-slate-300 hover:text-white';
       });
     }
 
     function renderMcpToolsDirectory() {
       const grid = document.getElementById('mcp-tools-grid');
       grid.innerHTML = MCP_TOOLS.map(t => `
-        <div class="tile">
-          <code>${t.name}</code>
-          <p class="hint">${t.desc}</p>
+        <div class="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 hover:border-emerald-500/40 transition">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <code class="text-xs font-mono font-bold text-emerald-300">${t.name}</code>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400">MCP</span>
+          </div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">${t.desc}</p>
         </div>
       `).join('');
     }
@@ -791,12 +815,12 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
       document.getElementById('model-gemini').value = safeGetStorage('baicbm_gemini_model', 'gemini-2.5-flash');
 
       const bc = document.getElementById('badge-claude-key');
-      bc.textContent = cKey ? 'បានរក្សាទុក' : 'មិនទាន់មាន';
-      bc.className = cKey ? 'badge ok' : 'badge';
+      bc.textContent = cKey ? 'Saved locally' : 'Not set';
+      bc.className = cKey ? 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300' : 'text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400';
 
       const bg = document.getElementById('badge-gemini-key');
-      bg.textContent = gKey ? 'បានរក្សាទុក' : 'មិនទាន់មាន';
-      bg.className = gKey ? 'badge ok' : 'badge';
+      bg.textContent = gKey ? 'Saved locally' : 'Not set';
+      bg.className = gKey ? 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300' : 'text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400';
     }
 
 
@@ -823,8 +847,9 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
           const active = state.wizChar === ch && !document.getElementById('wiz-q1-custom').value.trim();
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = active ? 'chip is-active' : 'chip';
-          btn.setAttribute('aria-pressed', active);
+          btn.className = active
+            ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-violet-500/25 border border-violet-400 text-violet-100'
+            : 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-900 border border-slate-700 text-slate-300 hover:text-white';
           btn.textContent = ch;
           btn.addEventListener('click', () => {
             state.wizChar = ch;
@@ -841,8 +866,9 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
           const active = state.wizEnding === ed;
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = active ? 'chip is-active' : 'chip';
-          btn.setAttribute('aria-pressed', active);
+          btn.className = active
+            ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-rose-500/25 border border-rose-400 text-rose-100'
+            : 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-900 border border-slate-700 text-slate-300 hover:text-white';
           btn.textContent = ed;
           btn.addEventListener('click', () => {
             state.wizEnding = ed;
@@ -938,13 +964,21 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
         btn.addEventListener('click', () => switchTab(btn.dataset.tab));
       });
 
+      // Language toggle
+      document.getElementById('btn-lang').addEventListener('click', () => {
+        state.lang = state.lang === 'km' ? 'en' : 'km';
+        applyLanguage();
+      });
+
       // Video mode cards
       document.querySelectorAll('.vmode-card').forEach(card => {
         card.addEventListener('click', () => {
           state.vmode = card.dataset.vmode;
           document.querySelectorAll('.vmode-card').forEach(c => {
             const active = c.dataset.vmode === state.vmode;
-            c.classList.toggle('is-active', active);
+            c.className = active
+              ? 'vmode-card text-left p-3.5 rounded-xl border-2 border-violet-500 bg-violet-500/10 transition'
+              : 'vmode-card text-left p-3.5 rounded-xl border border-slate-700/80 bg-slate-900/60 hover:border-slate-500 transition';
           });
           document.getElementById('slides-box').classList.toggle('hidden', state.vmode !== 'slideshow');
           drawVideoFrame(state.elapsed);
@@ -957,7 +991,9 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
           state.aspect = btn.dataset.aspect;
           document.querySelectorAll('.aspect-btn').forEach(b => {
             const active = b.dataset.aspect === state.aspect;
-            b.classList.toggle('is-active', active);
+            b.className = active
+              ? 'aspect-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-violet-600 text-white'
+              : 'aspect-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-400 hover:text-white';
           });
           drawVideoFrame(state.elapsed);
         });
@@ -1104,7 +1140,9 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
           state.aspect = asp;
           document.querySelectorAll('.aspect-btn').forEach(b => {
             const active = b.dataset.aspect === state.aspect;
-            b.classList.toggle('is-active', active);
+            b.className = active
+              ? 'aspect-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-violet-600 text-white'
+              : 'aspect-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-400 hover:text-white';
           });
           drawVideoFrame(state.elapsed);
         }
@@ -1158,10 +1196,10 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
           const d = await r.json();
           if (bar) bar.classList.remove('hidden');
           if (d.db === 'connected') {
-            dot.className = 'dot ok';
+            dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
             lbl.textContent = 'PostgreSQL Connected';
           } else {
-            dot.className = 'dot warn';
+            dot.className = 'w-2 h-2 rounded-full bg-amber-400';
             lbl.textContent = 'Server Online (No DB)';
           }
         } catch (_) {}
