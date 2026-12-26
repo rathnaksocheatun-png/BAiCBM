@@ -46,7 +46,6 @@ setInterval(() => {
   for (const [k, b] of buckets) if (b.reset <= now) buckets.delete(k);
 }, 60000).unref();
 
-// Read-only view of a user's bucket (does not count as a request).
 function peek(name, userId, max) {
   const b = buckets.get(`${name}:${userId}`);
   const live = b && b.reset > Date.now();
@@ -54,7 +53,7 @@ function peek(name, userId, max) {
   return { max, used, remaining: max - used, resetSec: live ? Math.ceil((b.reset - Date.now()) / 1000) : 0 };
 }
 
-function limit
+function limit(name, max, windowMs) {
   return (req, res, next) => {
     const wait = hit(name + ':' + (req.user ? req.user.id : req.ip), max, windowMs);
     if (!wait) return next();
