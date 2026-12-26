@@ -116,7 +116,7 @@ module.exports = function createAuth(getPool) {
       if (pool) {
         const r = await pool.query('SELECT id, pass_hash FROM baicbm_users WHERE lower(username) = $1 OR lower(email) = $1 LIMIT 1', [identity]);
         const u = r.rows[0];
-        const good = await checkPassword(password, u?.pass_hash);
+        const good = await checkPassword(password, u ? u.pass_hash : '00:00');
         if (u && good) {
           issue(req, res, u, u.pass_hash);
           return res.json({ ok: true });
@@ -201,7 +201,8 @@ module.exports = function createAuth(getPool) {
       const profile = await verifyResponse.json();
       if (!verifyResponse.ok || profile.aud !== process.env.GOOGLE_CLIENT_ID ||
           !['accounts.google.com', 'https://accounts.google.com'].includes(profile.iss) ||
-          profile.email_verified !== 'true' || !profile.sub || !profile.email)
+          profile.email_verified !== 'true' || !profile.sub || !profile.email ||
+          !Number.isFinite(Number(profile.exp)) || Number(profile.exp) * 1000 <= Date.now())
         throw new Error('Google identity verification failed');
       const email = String(profile.email).toLowerCase();
       const pool = getPool();
