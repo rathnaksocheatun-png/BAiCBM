@@ -1,0 +1,30 @@
+name: BAiCBM CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feat/google-oauth-login]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Check JavaScript syntax
+        run: |
+          node --check server.js
+          node --check auth.js
+          node --check public/js/login.js
+      - name: Verify Google OAuth library
+        run: node -e "const { OAuth2Client } = require('google-auth-library'); if (typeof OAuth2Client !== 'function') process.exit(1)"

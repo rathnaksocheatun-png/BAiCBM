@@ -19,3 +19,7 @@ document.getElementById('login-form').addEventListener('submit', async e => {
   }
   btn.disabled = false;
 });
+
+const googleMessages = { 'not-configured':'Google sign-in មិនទាន់កំណត់ទេ។', 'invalid-state':'សំណើចូល Google មិនត្រឹមត្រូវ។ សូមសាកល្បងម្ដងទៀត។', 'cancelled':'អ្នកបានបោះបង់ការចូល Google។', 'db-unavailable':'Database មិនទាន់រួចរាល់។', 'failed':'មិនអាចចូលតាម Google បានទេ។' };
+const googleError = new URLSearchParams(location.search).get('google');
+if (googleError && googleMessages[googleError]) document.getElementById('login-error').textContent = googleMessages[googleError];

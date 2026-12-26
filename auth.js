@@ -121,6 +121,7 @@ module.exports = function createAuth(getPool) {
 
   return {
     login,
+    issueExternal: (req, res, user) => issue(req, res, user, user.pass_hash),
     logout: (req, res) => { setCookie(req, res, '', 0); res.json({ ok: true }); },
     loadUser,
     hashPassword,
