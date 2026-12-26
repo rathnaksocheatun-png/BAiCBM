@@ -195,8 +195,19 @@ module.exports = function createAuth(getPool) {
           grant_type: 'authorization_code'
         })
       });
-      const tokens = await tokenResponse.json();
-      if (!tokenResponse.ok || !tokens.id_token) throw new Error('Google token exchange failed');
+      const tokens = await tokenResponse.json().catch(() => ({}));
+      if (!tokenResponse.ok || !tokens.id_token) {
+        const providerError = typeof tokens.error === 'string' ? tokens.error.slice(0, 100) : 'unknown_error';
+        const providerDescription = typeof tokens.error_description === 'string'
+          ? tokens.error_description.slice(0, 240)
+          : 'No error description returned';
+        console.error('[GOOGLE_OAUTH] Token endpoint rejected exchange', {
+          status: tokenResponse.status,
+          error: providerError,
+          error_description: providerDescription
+        });
+        throw new Error('Google token exchange failed');
+      }
       const verifyResponse = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(tokens.id_token));
       const profile = await verifyResponse.json();
       if (!verifyResponse.ok || profile.aud !== process.env.GOOGLE_CLIENT_ID ||
