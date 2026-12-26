@@ -1,0 +1,357 @@
+'use strict';
+require('dotenv').config();
+
+const express = require('express');
+const path = require('path');
+const { Pool } = require('pg');
+
+const app = express();
+const PORT = Number(process.env.PORT || 3000);
+const DATABASE_URL = (process.env.DATABASE_URL || '').trim();
+
+app.use(express.json({ limit: '2mb' }));
+
+// Basic security headers
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+
+// ==================== POSTGRESQL SETUP ====================
+let pool = null;
+let dbReady = false;
+let dbLastError = '';
+
+if (DATABASE_URL) {
+  const isLocal = DATABASE_URL.includes('localhost') || DATABASE_URL.includes('127.0.0.1');
+  const isRailwayInternal = DATABASE_URL.includes('.railway.internal');
+  pool = new Pool({
+    connectionString: DATABASE_URL,
+    ssl: isLocal || isRailwayInternal ? false : { rejectUnauthorized: false },
+    max: 10,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 8000
+  });
+}
+
+async function initDatabase() {
+  if (!pool) {
+    dbReady = false;
+    dbLastError = 'DATABASE_URL not configured';
+    return;
+  }
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS baicbm_projects (
+        id SERIAL PRIMARY KEY,
+        title VARCHAR(200) NOT NULL DEFAULT 'Untitled Project',
+        video_mode VARCHAR(40) NOT NULL DEFAULT 'slideshow',
+        aspect VARCHAR(16) NOT NULL DEFAULT '9:16',
+        voice VARCHAR(60) NOT NULL DEFAULT 'Maly',
+        script_text TEXT NOT NULL DEFAULT '',
+        wizard_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS baicbm_skills (
+        id SERIAL PRIMARY KEY,
+        platform VARCHAR(32) NOT NULL,
+        name VARCHAR(160) NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        content TEXT NOT NULL DEFAULT '',
+        meta_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    dbReady = true;
+    dbLastError = '';
+    console.log('[DB] PostgreSQL connected & tables verified.');
+  } catch (err) {
+    dbReady = false;
+    dbLastError = err.message || 'Database initialization failed';
+    console.error('[DB] Connection error:', dbLastError);
+  }
+}
+
+function requireDb(res) {
+  if (!pool || !dbReady) {
+    res.status(503).json({
+      ok: false,
+      error: 'Database is not connected yet. Add PostgreSQL on Railway and set DATABASE_URL.'
+    });
+    return false;
+  }
+  return true;
+}
+
+// ==================== HEALTH & STATUS ====================
+app.get('/api/health', async (req, res) => {
+  let dbStatus = 'not_configured';
+  if (pool) {
+    try {
+      await pool.query('SELECT 1');
+      dbStatus = 'connected';
+      dbReady = true;
+      dbLastError = '';
+    } catch (err) {
+      dbStatus = 'error';
+      dbReady = false;
+      dbLastError = err.message;
+    }
+  }
+  res.json({
+    ok: true,
+    service: 'BAiCBM Full-Stack Server',
+    version: '2.0.0',
+    db: dbStatus,
+    dbError: dbStatus === 'error' ? dbLastError : undefined,
+    providers: {
+      claude: Boolean(process.env.ANTHROPIC_API_KEY),
+      gemini: Boolean(process.env.GEMINI_API_KEY),
+      kiritts_rest: Boolean(process.env.KIRI_API_KEY),
+      kiritts_mcp_url: 'https://mcp.kiritts.com/mcp'
+    },
+    time: new Date().toISOString()
+  });
+});
+
+// ==================== PROJECTS CRUD (PostgreSQL) ====================
+app.get('/api/projects', async (req, res) => {
+  if (!requireDb(res)) return;
+  try {
+    const result = await pool.query(
+      'SELECT id, title, video_mode, aspect, voice, script_text, wizard_json, created_at, updated_at FROM baicbm_projects ORDER BY updated_at DESC, id DESC LIMIT 50'
+    );
+    res.json({ ok: true, items: result.rows });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/projects', async (req, res) => {
+  if (!requireDb(res)) return;
+  const { title, video_mode, aspect, voice, script_text, wizard_json } = req.body || {};
+  const cleanTitle = String(title || 'Untitled Project').trim().slice(0, 200) || 'Untitled Project';
+  const cleanMode = ['slideshow', 'cel3d', 'kinetic'].includes(video_mode) ? video_mode : 'slideshow';
+  const cleanAspect = aspect === '16:9' ? '16:9' : '9:16';
+  const cleanVoice = String(voice || 'Maly').slice(0, 60);
+  const cleanScript = String(script_text || '').slice(0, 50000);
+  const cleanWizard = wizard_json && typeof wizard_json === 'object' ? wizard_json : {};
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO baicbm_projects (title, video_mode, aspect, voice, script_text, wizard_json)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING id, title, video_mode, aspect, voice, script_text, wizard_json, created_at, updated_at`,
+      [cleanTitle, cleanMode, cleanAspect, cleanVoice, cleanScript, JSON.stringify(cleanWizard)]
+    );
+    res.status(201).json({ ok: true, item: result.rows[0] });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.delete('/api/projects/:id', async (req, res) => {
+  if (!requireDb(res)) return;
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ ok: false, error: 'Invalid project id' });
+  }
+  try {
+    const result = await pool.query('DELETE FROM baicbm_projects WHERE id = $1 RETURNING id', [id]);
+    if (!result.rows.length) {
+      return res.status(404).json({ ok: false, error: 'Project not found' });
+    }
+    res.json({ ok: true, deletedId: id });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// ==================== SKILLS CRUD (Claude & Gemini) ====================
+app.get('/api/skills', async (req, res) => {
+  if (!requireDb(res)) return;
+  const platform = req.query.platform ? String(req.query.platform).toLowerCase() : '';
+  try {
+    let result;
+    if (platform === 'claude' || platform === 'gemini') {
+      result = await pool.query(
+        'SELECT id, platform, name, description, content, meta_json, created_at, updated_at FROM baicbm_skills WHERE platform = $1 ORDER BY updated_at DESC, id DESC LIMIT 100',
+        [platform]
+      );
+    } else {
+      result = await pool.query(
+        'SELECT id, platform, name, description, content, meta_json, created_at, updated_at FROM baicbm_skills ORDER BY updated_at DESC, id DESC LIMIT 100'
+      );
+    }
+    res.json({ ok: true, items: result.rows });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/skills', async (req, res) => {
+  if (!requireDb(res)) return;
+  const { platform, name, description, content, meta_json } = req.body || {};
+  const cleanPlat = platform === 'gemini' ? 'gemini' : 'claude';
+  const cleanName = String(name || 'untitled-skill').trim().slice(0, 160);
+  const cleanDesc = String(description || '').slice(0, 2000);
+  const cleanContent = String(content || '').slice(0, 100000);
+  const cleanMeta = meta_json && typeof meta_json === 'object' ? meta_json : {};
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO baicbm_skills (platform, name, description, content, meta_json)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, platform, name, description, content, meta_json, created_at, updated_at`,
+      [cleanPlat, cleanName, cleanDesc, cleanContent, JSON.stringify(cleanMeta)]
+    );
+    res.status(201).json({ ok: true, item: result.rows[0] });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.delete('/api/skills/:id', async (req, res) => {
+  if (!requireDb(res)) return;
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ ok: false, error: 'Invalid skill id' });
+  }
+  try {
+    const result = await pool.query('DELETE FROM baicbm_skills WHERE id = $1 RETURNING id', [id]);
+    if (!result.rows.length) {
+      return res.status(404).json({ ok: false, error: 'Skill not found' });
+    }
+    res.json({ ok: true, deletedId: id });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// ==================== AI SERVER-SIDE PROXIES ====================
+app.post('/api/ai/claude', async (req, res) => {
+  const { prompt, model, system, apiKey } = req.body || {};
+  const key = (process.env.ANTHROPIC_API_KEY || apiKey || '').trim();
+  if (!key) {
+    return res.status(400).json({ ok: false, error: 'ANTHROPIC_API_KEY is not configured on the server.' });
+  }
+  if (!prompt || typeof prompt !== 'string') {
+    return res.status(400).json({ ok: false, error: 'prompt is required.' });
+  }
+  try {
+    const upstream = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01'
+      },
+      body: JSON.stringify({
+        model: model || 'claude-sonnet-4-20250514',
+        max_tokens: 2048,
+        system: system || 'You are BAiCBM, a Khmer-first AI Video & Skill Studio assistant.',
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+    const data = await upstream.json();
+    if (!upstream.ok) {
+      return res.status(upstream.status).json({ ok: false, error: data.error?.message || 'Claude API error' });
+    }
+    const text = (data.content || []).map(b => b.text || '').join('\n').trim();
+    res.json({ ok: true, text, model: data.model });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/ai/gemini', async (req, res) => {
+  const { prompt, model, apiKey } = req.body || {};
+  const key = (process.env.GEMINI_API_KEY || apiKey || '').trim();
+  if (!key) {
+    return res.status(400).json({ ok: false, error: 'GEMINI_API_KEY is not configured on the server.' });
+  }
+  if (!prompt || typeof prompt !== 'string') {
+    return res.status(400).json({ ok: false, error: 'prompt is required.' });
+  }
+  const safeModel = String(model || 'gemini-2.5-flash').replace(/[^a-zA-Z0-9.-]/g, '');
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${safeModel}:generateContent?key=${encodeURIComponent(key)}`;
+    const upstream = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }]
+      })
+    });
+    const data = await upstream.json();
+    if (!upstream.ok) {
+      return res.status(upstream.status).json({ ok: false, error: data.error?.message || 'Gemini API error' });
+    }
+    const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n').trim() || '';
+    res.json({ ok: true, text, model: safeModel });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// ==================== OPTIONAL KIRITTS REST API PROXY ====================
+app.post('/api/tts/kiri', async (req, res) => {
+  const { input, voice, apiKey, speed } = req.body || {};
+  const key = (process.env.KIRI_API_KEY || apiKey || '').trim();
+  if (!key) {
+    return res.status(400).json({
+      ok: false,
+      error: 'KIRI_API_KEY not set. Use KiriTTS MCP (https://mcp.kiritts.com/mcp) or set KIRI_API_KEY in Railway Variables.'
+    });
+  }
+  if (!input || typeof input !== 'string') {
+    return res.status(400).json({ ok: false, error: 'input text is required.' });
+  }
+  try {
+    const upstream = await fetch('https://api.kiritts.com/v1/audio/speech', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${key}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: 'kiritts',
+        voice: voice || 'Maly',
+        input: input.slice(0, 4096),
+        response_format: 'mp3',
+        ...(speed && Number(speed) !== 1 ? { speed: Number(speed) } : {})
+      })
+    });
+    if (!upstream.ok) {
+      const errText = await upstream.text();
+      return res.status(upstream.status).json({ ok: false, error: errText.slice(0, 300) });
+    }
+    const arrBuf = await upstream.arrayBuffer();
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.send(Buffer.from(arrBuf));
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// ==================== STATIC FRONTEND ====================
+const publicDir = path.join(__dirname, 'public');
+app.use(express.static(publicDir, { extensions: ['html'] }));
+
+app.get('*', (req, res) => {
+  if (req.path.startsWith('/api/')) {
+    return res.status(404).json({ ok: false, error: 'API route not found' });
+  }
+  res.sendFile(path.join(publicDir, 'index.html'));
+});
+
+// ==================== START SERVER ====================
+app.listen(PORT, '0.0.0.0', async () => {
+  console.log(`[BAiCBM] Server listening on http://0.0.0.0:${PORT}`);
+  await initDatabase();
+});
