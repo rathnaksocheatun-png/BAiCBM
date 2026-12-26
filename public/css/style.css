@@ -101,3 +101,39 @@
       #app-nav { padding-top: 2px; }
       .sticky.stage { top: 8.25rem; }
     }
+
+
+/* BAiCBM Pro UI refresh */
+:root{--bg:#090d16;--surface:#111827;--surface-2:#172235;--line:rgba(148,163,184,.16);--line-strong:rgba(148,163,184,.28);--accent:#7c5cff;--accent-2:#36c9d6}
+body{background:radial-gradient(800px 420px at 70% -15%,rgba(87,76,220,.18),transparent 65%),linear-gradient(180deg,#0b1120 0%,#080c14 100%);color:#edf2fb}
+header.glass{background:rgba(9,13,22,.94);border-bottom:1px solid var(--line);backdrop-filter:blur(18px)}
+header>div:first-child{padding-left:260px;min-height:78px}
+header>div:first-child>div:first-child{position:fixed;left:0;top:0;width:240px;height:78px;padding:0 20px;border-right:1px solid var(--line);background:#0d1422;z-index:51}
+#app-nav{position:fixed;left:0;top:78px;bottom:0;width:240px;padding:18px 14px;background:#0d1422;border-right:1px solid var(--line);z-index:50;overflow-y:auto}
+#app-nav>div{display:flex;flex-direction:column;align-items:stretch;gap:7px;min-width:0}
+#app-nav .nav-btn{width:100%;min-height:48px;padding:12px 14px;border:1px solid transparent;border-radius:12px;color:#aab6ca;font-size:13px;justify-content:flex-start}
+#app-nav .nav-btn:hover{background:#172235;color:#fff}
+#app-nav .nav-btn.active{background:linear-gradient(100deg,rgba(124,92,255,.2),rgba(54,201,214,.07));border-color:rgba(124,92,255,.3);color:#fff;box-shadow:inset 3px 0 0 #8b79ff}
+main#main{max-width:none;margin-left:240px;padding:30px clamp(18px,3vw,48px) 56px}
+main .glass{background:linear-gradient(145deg,rgba(21,31,49,.96),rgba(15,23,38,.96));border:1px solid rgba(148,163,184,.15);box-shadow:0 14px 40px rgba(0,0,0,.14)}
+main .glass.rounded-2xl{border-radius:18px}
+main h2,main h3{letter-spacing:-.015em}
+main button:not(.nav-btn){transition:background .18s,border-color .18s,transform .18s,box-shadow .18s}
+main button:hover{filter:brightness(1.08)}
+main input,main textarea,main select{background:#0b1220!important;border-color:#2b3a52!important;border-radius:10px!important}
+main input:focus,main textarea:focus,main select:focus{border-color:#8272ff!important;box-shadow:0 0 0 3px rgba(130,114,255,.14)}
+.provider-test-btn{min-height:42px}
+.provider-test-btn:disabled{opacity:.6;cursor:wait}
+#cloud-sync-bar{left:auto;right:18px;bottom:18px}
+@media(max-width:767px){
+ header>div:first-child{padding-left:0;min-height:68px}
+ header>div:first-child>div:first-child{position:static;width:auto;height:auto;padding:0;border:0;background:transparent}
+ #app-nav{left:0;right:0;top:auto;bottom:0;width:auto;height:auto;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));border-right:0;border-top:1px solid var(--line-strong);background:rgba(11,16,27,.98);backdrop-filter:blur(14px)}
+ #app-nav>div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
+ #app-nav .nav-btn{width:auto;min-height:56px;padding:7px 2px;justify-content:center;align-items:center;flex-direction:column;font-size:10px;border-radius:10px}
+ #app-nav .nav-btn.active{box-shadow:inset 0 2px 0 #8b79ff}
+ main#main{margin-left:0;padding:18px 14px calc(100px + env(safe-area-inset-bottom,0px))}
+ #cloud-sync-bar{left:10px;right:10px;bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+ #cloud-sync-bar>div{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){main button{transition:none}}
