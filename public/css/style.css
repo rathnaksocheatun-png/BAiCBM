@@ -171,10 +171,6 @@ main input:focus,main textarea:focus,main select:focus{border-color:#83b891!impo
 .provider-options select{margin-top:8px;width:100%;padding:10px;border-radius:12px}
 .provider-save-secondary{background:#17271d;border:1px solid #3a5542;color:#d7e8dc}
 .provider-clear{background:#211311;border:1px solid #65413a;color:#e7b9ae}
-#badge-claude-key,#badge-gemini-key{font-size:0!important;padding:0!important;background:transparent!important}
-#badge-claude-key::after,#badge-gemini-key::after{font-size:13px}
-#badge-claude-key:empty::after,#badge-gemini-key:empty::after{content:"Not connected";color:#a5b5a9}
-#badge-claude-key:not(:empty),#badge-gemini-key:not(:empty){font-size:0!important}
 @media(max-width:767px){
   header>div:first-child{padding-left:0;min-height:68px}
   header>div:first-child>div:first-child{position:static;width:auto;height:auto;padding:0;border:0;background:transparent}
