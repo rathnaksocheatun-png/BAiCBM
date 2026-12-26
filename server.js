@@ -81,9 +81,18 @@ async function initDatabase() {
       CREATE TABLE IF NOT EXISTS baicbm_users (
         id SERIAL PRIMARY KEY,
         username VARCHAR(40) NOT NULL UNIQUE,
-        pass_hash TEXT NOT NULL,
+        pass_hash TEXT,
+        email VARCHAR(254),
+        display_name VARCHAR(80),
+        google_sub VARCHAR(255),
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      ALTER TABLE baicbm_users ALTER COLUMN pass_hash DROP NOT NULL;
+      ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS email VARCHAR(254);
+      ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS display_name VARCHAR(80);
+      ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS google_sub VARCHAR(255);
+      CREATE UNIQUE INDEX IF NOT EXISTS baicbm_users_email_lower_uq ON baicbm_users (lower(email)) WHERE email IS NOT NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS baicbm_users_google_sub_uq ON baicbm_users (google_sub) WHERE google_sub IS NOT NULL;
       ALTER TABLE baicbm_projects ADD COLUMN IF NOT EXISTS owner_id INTEGER;
       ALTER TABLE baicbm_skills ADD COLUMN IF NOT EXISTS owner_id INTEGER;
     `);
@@ -117,6 +126,9 @@ const PUBLIC_FILES = { '/login': 'login.html', '/js/login.js': 'js/login.js', '/
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 app.get(Object.keys(PUBLIC_FILES), (req, res) => res.sendFile(path.join(publicDir, PUBLIC_FILES[req.path])));
 app.post('/api/auth/login', auth.login);
+app.post('/api/auth/register', auth.register);
+app.get('/auth/google', auth.googleStart);
+app.get('/auth/google/callback', auth.googleCallback);
 
 // Everything registered after this line needs a valid session.
 app.use(async (req, res, next) => {
