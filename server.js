@@ -156,11 +156,6 @@ app.get('/api/usage', (req, res) => res.json({
   minute: auth.peek('ai-min', req.user.id, AI_PER_MINUTE),
   day: auth.peek('ai-day', req.user.id, AI_PER_DAY)
 }));
-app.get('/api/usage', (req, res) => res.json({
-  ok: true,
-  minute: auth.peek('ai-min', req.user.id, AI_PER_MINUTE),
-  day: auth.peek('ai-day', req.user.id, AI_PER_DAY)
-}));
 app.get('/api/auth/me', (req, res) => res.json({ ok: true, user: req.user }));
 
 // ==================== USER MANAGEMENT (admin only) ====================
