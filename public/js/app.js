@@ -805,10 +805,54 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
       `).join('');
     }
 
+
+    async function testProviderConnection(provider) {
+      const isClaude = provider === 'claude';
+      const key = document.getElementById(isClaude ? 'key-claude' : 'key-gemini').value.trim();
+      const model = document.getElementById(isClaude ? 'model-claude' : 'model-gemini').value;
+      const btn = document.getElementById(isClaude ? 'btn-test-claude' : 'btn-test-gemini');
+      if (!key) { showToast(state.lang === 'km' ? 'សូមបញ្ចូល API Key ជាមុនសិន' : 'Enter your API key first.', 'warn'); return; }
+      const original = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = state.lang === 'km' ? 'កំពុងសាកល្បង...' : 'Testing connection...';
+      try {
+        let response;
+        if (isClaude) {
+          response = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: {'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+            body: JSON.stringify({model, max_tokens:12, messages:[{role:'user',content:'Reply with OK.'}]})
+          });
+        } else {
+          response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
+            method:'POST', headers:{'content-type':'application/json'},
+            body:JSON.stringify({contents:[{parts:[{text:'Reply with OK.'}]}],generationConfig:{maxOutputTokens:12}})
+          });
+        }
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error?.message || data.error?.type || ('HTTP ' + response.status));
+        showToast((isClaude ? 'Claude' : 'Gemini') + (state.lang === 'km' ? ' ភ្ជាប់បានជោគជ័យ!' : ' connection successful!'), 'ok');
+        setSessionKey(isClaude ? 'baicbm_claude_key' : 'baicbm_gemini_key', key);
+        refreshKeyBadges();
+      } catch (err) {
+        showToast((state.lang === 'km' ? 'ភ្ជាប់មិនបាន៖ ' : 'Connection failed: ') + String(err.message || err).slice(0,110), 'warn');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = original;
+      }
+    }
+
     // ==================== SETTINGS VAULT ====================
+    function getSessionKey(name) {
+      try { return sessionStorage.getItem(name) || ''; } catch (_) { return ''; }
+    }
+    function setSessionKey(name, value) {
+      try { if (value) sessionStorage.setItem(name, value); else sessionStorage.removeItem(name); } catch (_) {}
+    }
+
     function refreshKeyBadges() {
-      const cKey = safeGetStorage('baicbm_claude_key');
-      const gKey = safeGetStorage('baicbm_gemini_key');
+      const cKey = getSessionKey('baicbm_claude_key');
+      const gKey = getSessionKey('baicbm_gemini_key');
       document.getElementById('key-claude').value = cKey;
       document.getElementById('key-gemini').value = gKey;
       document.getElementById('model-claude').value = safeGetStorage('baicbm_claude_model', 'claude-sonnet-4-20250514');
@@ -1116,16 +1160,20 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
       });
 
       // Settings
+      document.getElementById('btn-test-claude').addEventListener('click', () => testProviderConnection('claude'));
+      document.getElementById('btn-test-gemini').addEventListener('click', () => testProviderConnection('gemini'));
+
       document.getElementById('btn-save-keys').addEventListener('click', () => {
-        safeSetStorage('baicbm_claude_key', document.getElementById('key-claude').value.trim());
-        safeSetStorage('baicbm_gemini_key', document.getElementById('key-gemini').value.trim());
+        setSessionKey('baicbm_claude_key', document.getElementById('key-claude').value.trim());
+        setSessionKey('baicbm_gemini_key', document.getElementById('key-gemini').value.trim());
         safeSetStorage('baicbm_claude_model', document.getElementById('model-claude').value);
         safeSetStorage('baicbm_gemini_model', document.getElementById('model-gemini').value);
         refreshKeyBadges();
-        showToast(state.lang === 'km' ? 'បានរក្សាទុក API Keys ក្នុង Browser!' : 'API keys saved locally!', 'ok');
+        showToast(state.lang === 'km' ? 'បានរក្សាទុក Keys ក្នុង Session នេះ!' : 'Keys saved for this browser session.', 'ok');
       });
       document.getElementById('btn-clear-keys').addEventListener('click', () => {
-        ['baicbm_claude_key', 'baicbm_gemini_key', 'baicbm_claude_model', 'baicbm_gemini_model'].forEach(safeRemoveStorage);
+        ['baicbm_claude_key', 'baicbm_gemini_key'].forEach(k => setSessionKey(k, ''));
+        ['baicbm_claude_model', 'baicbm_gemini_model'].forEach(safeRemoveStorage);
         refreshKeyBadges();
         showToast(state.lang === 'km' ? 'បានលុប Keys ទាំងអស់' : 'All saved keys cleared', 'info');
       });
