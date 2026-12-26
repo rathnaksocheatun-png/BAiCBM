@@ -1163,6 +1163,23 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
       document.getElementById('btn-test-claude').addEventListener('click', () => testProviderConnection('claude'));
       document.getElementById('btn-test-gemini').addEventListener('click', () => testProviderConnection('gemini'));
 
+      function saveProviderKey(provider) {
+        const isClaude = provider === 'claude';
+        const input = document.getElementById(isClaude ? 'key-claude' : 'key-gemini');
+        const key = input.value.trim();
+        if (!key) {
+          showToast(state.lang === 'km' ? 'សូមបញ្ចូល API Key ជាមុនសិន' : 'Enter your API key first.', 'warn');
+          input.focus();
+          return;
+        }
+        setSessionKey(isClaude ? 'baicbm_claude_key' : 'baicbm_gemini_key', key);
+        safeSetStorage(isClaude ? 'baicbm_claude_model' : 'baicbm_gemini_model', document.getElementById(isClaude ? 'model-claude' : 'model-gemini').value);
+        refreshKeyBadges();
+        showToast((isClaude ? 'Claude' : 'Gemini') + (state.lang === 'km' ? ' បានរក្សាទុកក្នុង Session!' : ' key saved for this session.'), 'ok');
+      }
+      document.getElementById('save-claude-key').addEventListener('click', () => saveProviderKey('claude'));
+      document.getElementById('save-gemini-key').addEventListener('click', () => saveProviderKey('gemini'));
+
       document.getElementById('btn-save-keys').addEventListener('click', () => {
         setSessionKey('baicbm_claude_key', document.getElementById('key-claude').value.trim());
         setSessionKey('baicbm_gemini_key', document.getElementById('key-gemini').value.trim());
