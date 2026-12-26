@@ -859,11 +859,11 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
       document.getElementById('model-gemini').value = safeGetStorage('baicbm_gemini_model', 'gemini-2.5-flash');
 
       const bc = document.getElementById('badge-claude-key');
-      bc.textContent = cKey ? 'Saved locally' : 'Not set';
+      bc.textContent = cKey ? 'Key saved' : 'Not connected';
       bc.className = cKey ? 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300' : 'text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400';
 
       const bg = document.getElementById('badge-gemini-key');
-      bg.textContent = gKey ? 'Saved locally' : 'Not set';
+      bg.textContent = gKey ? 'Key saved' : 'Not connected';
       bg.className = gKey ? 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300' : 'text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400';
     }
 
