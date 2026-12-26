@@ -137,3 +137,56 @@ main input:focus,main textarea:focus,main select:focus{border-color:#8272ff!impo
  #cloud-sync-bar>div{flex-wrap:wrap}
 }
 @media(prefers-reduced-motion:reduce){main button{transition:none}}
+
+
+/* BAiCBM green provider settings — reference-inspired mobile layout */
+:root{
+  --bg:#07100b;--surface:#0a140e;--surface-2:#122219;
+  --line:rgba(128,174,143,.18);--line-strong:rgba(128,174,143,.30);
+  --accent:#6eaa7b;--accent-2:#a6d6b0;
+}
+body{background:linear-gradient(180deg,#07100b 0%,#080f0b 100%);color:#e7f0e9}
+header.glass{background:rgba(7,16,11,.97);border-color:var(--line)}
+main .glass{background:linear-gradient(145deg,#0b160f,#09120c);border-color:rgba(133,177,146,.18);box-shadow:0 12px 34px rgba(0,0,0,.18)}
+main input,main textarea,main select{background:#07100b!important;border-color:#314a39!important;color:#e6f0e8}
+main input:focus,main textarea:focus,main select:focus{border-color:#83b891!important;box-shadow:0 0 0 3px rgba(131,184,145,.12)}
+.provider-card{padding:20px 22px;border:1px solid rgba(127,174,141,.28);border-radius:22px;background:#09120c;box-shadow:0 10px 28px rgba(0,0,0,.16)}
+.provider-name{font-size:24px;line-height:1.25;font-weight:800;color:#edf5ef;letter-spacing:-.025em}
+.provider-role{margin-top:5px;color:#a5b8aa;font-size:15px;font-weight:600}
+.provider-status{color:#a5b5a9;font-size:13px;font-weight:600;white-space:nowrap;padding-top:18px}
+.provider-key-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:stretch}
+.provider-key-row input{width:100%;min-width:0;min-height:58px;padding:12px 16px;border-radius:19px!important;border:2px solid #344b3b!important;background:#07100b!important;font-size:16px!important;color:#edf5ef}
+.provider-key-row input::placeholder{color:#9aa99e}
+.provider-get-key,.provider-save,.provider-test-btn,.provider-save-secondary,.provider-clear{
+  display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:10px 18px;
+  border-radius:18px;font-size:14px;font-weight:800;text-decoration:none;white-space:nowrap;
+}
+.provider-get-key{background:#17271d;border:1px solid #3a5542;color:#d7e8dc}
+.provider-get-key:hover,.provider-save:hover{background:#203629}
+.provider-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.provider-save{background:#17271d;border:1px solid #3a5542;color:#d7e8dc}
+.provider-test-btn{background:transparent;border:1px solid #3a5542;color:#b8d2bf}
+.provider-options{color:#9fb4a4;font-size:12px}
+.provider-options summary{cursor:pointer;width:max-content;padding:4px 0}
+.provider-options select{margin-top:8px;width:100%;padding:10px;border-radius:12px}
+.provider-save-secondary{background:#17271d;border:1px solid #3a5542;color:#d7e8dc}
+.provider-clear{background:#211311;border:1px solid #65413a;color:#e7b9ae}
+@media(max-width:767px){
+  header>div:first-child{padding-left:0;min-height:68px}
+  header>div:first-child>div:first-child{position:static;width:auto;height:auto;padding:0;border:0;background:transparent}
+  #app-nav{position:fixed;left:0;right:0;top:auto;bottom:0;width:auto;height:auto;z-index:60;
+    padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));border-right:0;
+    border-top:1px solid var(--line-strong);background:rgba(7,16,11,.98);backdrop-filter:blur(14px)}
+  #app-nav>div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;min-width:0}
+  #app-nav .nav-btn{width:auto;min-height:56px;padding:7px 2px;justify-content:center;align-items:center;flex-direction:column;font-size:10px;border-radius:10px;color:#b1c2b5}
+  #app-nav .nav-btn.active{background:#14251a;color:#e8f5eb;box-shadow:inset 0 2px 0 #8fbe9a}
+  main#main{margin-left:0;padding:18px 14px calc(104px + env(safe-area-inset-bottom,0px))}
+  .provider-card{padding:18px 16px;border-radius:20px}
+  .provider-name{font-size:22px}
+  .provider-role{font-size:14px}
+  .provider-key-row{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  .provider-key-row input{min-height:56px;padding:10px 13px}
+  .provider-get-key{padding:9px 13px;font-size:13px}
+  .provider-actions .provider-test-btn{min-height:42px}
+}
+@media(max-width:390px){.provider-key-row{grid-template-columns:1fr}.provider-get-key{width:max-content}}

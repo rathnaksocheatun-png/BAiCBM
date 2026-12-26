@@ -859,11 +859,11 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
       document.getElementById('model-gemini').value = safeGetStorage('baicbm_gemini_model', 'gemini-2.5-flash');
 
       const bc = document.getElementById('badge-claude-key');
-      bc.textContent = cKey ? 'Saved locally' : 'Not set';
+      bc.textContent = cKey ? 'Key saved' : 'Not connected';
       bc.className = cKey ? 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300' : 'text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400';
 
       const bg = document.getElementById('badge-gemini-key');
-      bg.textContent = gKey ? 'Saved locally' : 'Not set';
+      bg.textContent = gKey ? 'Key saved' : 'Not connected';
       bg.className = gKey ? 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300' : 'text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400';
     }
 
@@ -1162,6 +1162,23 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
       // Settings
       document.getElementById('btn-test-claude').addEventListener('click', () => testProviderConnection('claude'));
       document.getElementById('btn-test-gemini').addEventListener('click', () => testProviderConnection('gemini'));
+
+      function saveProviderKey(provider) {
+        const isClaude = provider === 'claude';
+        const input = document.getElementById(isClaude ? 'key-claude' : 'key-gemini');
+        const key = input.value.trim();
+        if (!key) {
+          showToast(state.lang === 'km' ? 'សូមបញ្ចូល API Key ជាមុនសិន' : 'Enter your API key first.', 'warn');
+          input.focus();
+          return;
+        }
+        setSessionKey(isClaude ? 'baicbm_claude_key' : 'baicbm_gemini_key', key);
+        safeSetStorage(isClaude ? 'baicbm_claude_model' : 'baicbm_gemini_model', document.getElementById(isClaude ? 'model-claude' : 'model-gemini').value);
+        refreshKeyBadges();
+        showToast((isClaude ? 'Claude' : 'Gemini') + (state.lang === 'km' ? ' បានរក្សាទុកក្នុង Session!' : ' key saved for this session.'), 'ok');
+      }
+      document.getElementById('save-claude-key').addEventListener('click', () => saveProviderKey('claude'));
+      document.getElementById('save-gemini-key').addEventListener('click', () => saveProviderKey('gemini'));
 
       document.getElementById('btn-save-keys').addEventListener('click', () => {
         setSessionKey('baicbm_claude_key', document.getElementById('key-claude').value.trim());
