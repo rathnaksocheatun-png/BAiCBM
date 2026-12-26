@@ -132,7 +132,6 @@ app.get('/auth/google', (req, res) => {
   const state = require('crypto').randomBytes(32).toString('base64url');
   oauthStates.set(state, Date.now() + 10 * 60 * 1000);
   for (const [key, expires] of oauthStates) if (expires < Date.now()) oauthStates.delete(key);
-  res.cookie ? null : null;
   res.setHeader('Set-Cookie', `baicbm_oauth_state=${state}; Path=/auth/google/callback; HttpOnly; SameSite=Lax; Secure; Max-Age=600`);
   const params = new URLSearchParams({ client_id: GOOGLE_CLIENT_ID, redirect_uri: GOOGLE_REDIRECT_URI, response_type: 'code', scope: 'openid email profile', state, prompt: 'select_account' });
   res.redirect('https://accounts.google.com/o/oauth2/v2/auth?' + params.toString());
@@ -144,7 +143,7 @@ app.get('/auth/google/callback', async (req, res) => {
   const state = String(req.query.state || '');
   const expires = oauthStates.get(state);
   oauthStates.delete(state);
-  res.setHeader('Set-Cookie', 'baicbm_oauth_state=; Path=/auth/google/callback; HttpOnly; SameSite=Lax; Secure; Max-Age=0');
+  res.append('Set-Cookie', 'baicbm_oauth_state=; Path=/auth/google/callback; HttpOnly; SameSite=Lax; Secure; Max-Age=0');
   if (!state || !cookieState || state !== cookieState || !expires || expires < Date.now()) return res.redirect('/login?google=invalid-state');
   if (req.query.error || !req.query.code) return res.redirect('/login?google=cancelled');
   if (!pool || !dbReady) return res.redirect('/login?google=db-unavailable');
