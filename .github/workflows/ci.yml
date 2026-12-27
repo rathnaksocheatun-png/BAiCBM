@@ -29,3 +29,6 @@ jobs:
           node --check public/js/session.js
           node --check public/js/admin.js
           node --check public/js/membership.js
+          node --check public/js/marketplace.js
+          node --check public/js/marketplace-nav.js
+          node --check public/js/admin-skills.js
