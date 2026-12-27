@@ -122,7 +122,7 @@ const PUBLIC_FILES = { '/login': 'login.html', '/js/login.js': 'js/login.js', '/
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 app.get(Object.keys(PUBLIC_FILES), (req, res) => res.sendFile(path.join(publicDir, PUBLIC_FILES[req.path])));
 app.post('/api/auth/login', auth.login);
-app.post('/api/auth/register', async (req, res) => {
+app.post('/api/auth/register', auth.limit('register', 5, 60 * 60 * 1000), async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   const name = String(req.body?.name || '').trim().replace(/\\s+/g, ' ').slice(0, 80);
   const password = String(req.body?.password || '');
