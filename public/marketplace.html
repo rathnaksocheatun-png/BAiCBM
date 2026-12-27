@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="km"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BAiCBM Skill Marketplace</title><link rel="stylesheet" href="/css/style.css"><style>
+.store-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.store-tabs{display:flex;gap:8px;margin:14px 0 20px}.store-tabs a{padding:9px 14px;border:1px solid var(--line);border-radius:9px;text-decoration:none;color:var(--text)}.store-tabs a.active{background:var(--primary-soft);border-color:var(--primary);color:var(--primary)}
+.store-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.skill-card{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;min-width:0}
+.skill-image{width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--soft);display:block}
+.skill-image.empty{display:grid;place-items:center;color:var(--muted);font-size:34px}
+.skill-body{padding:14px}.skill-title{font-weight:700;font-size:15px;line-height:1.4}.skill-desc{color:var(--muted);font-size:12px;margin:6px 0 12px;min-height:34px}.skill-price{font-size:17px;font-weight:800;margin:10px 0}.lock-note{font-size:12px;color:var(--muted)}
+.key-panel{margin:20px 0;padding:16px;border:1px solid var(--line);border-radius:12px}
+@media(max-width:560px){.store-grid{gap:9px}.skill-body{padding:10px}.skill-title{font-size:13px}.skill-desc{font-size:11px}.skill-price{font-size:15px}.store-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style></head><body><main class="wrap">
+<header class="store-head"><div class="brand"><span class="logo">B</span><div><h1>BAiCBM Skill Store</h1><p class="tagline">ហាងលក់ Claude & Gemini Skills</p></div></div><a class="btn" href="/">ត្រឡប់ទៅ Studio</a></header>
+<nav class="store-tabs"><a id="tab-claude" href="/skills-store?platform=claude">Claude Skill</a><a id="tab-gemini" href="/skills-store?platform=gemini">Gemini Skill</a></nav>
+<section class="key-panel"><h2 class="title">ដោះសោ Skill ដោយកូនសោ</h2><p class="hint">កូនសោមួយប្រើបានតែម្តង និងដោះសោបានតែ Skill មួយ។</p><div class="flex gap-2" style="margin-top:10px"><input class="field" id="key-input" placeholder="បញ្ចូលកូនសោរបស់អ្នក"><button class="btn btn-primary" id="redeem">ដោះសោ</button></div><p class="error" id="key-msg"></p></section>
+<h2 class="title" id="store-title">Claude Skills</h2><p class="hint" style="margin:6px 0 14px">ជ្រើសរើស Skill ដែលអ្នកចង់ប្រើ។ Skill ទាំងអស់ត្រូវបានចាក់សោរហូតដល់មានកូនសោ។</p>
+<div class="store-grid" id="skills-grid"><p class="hint">កំពុងទាញយក...</p></div><p class="error" id="store-error"></p>
+</main><script src="/js/marketplace.js"></script></body></html>
