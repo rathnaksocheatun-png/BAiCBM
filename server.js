@@ -81,9 +81,14 @@ async function initDatabase() {
       CREATE TABLE IF NOT EXISTS baicbm_users (
         id SERIAL PRIMARY KEY,
         username VARCHAR(40) NOT NULL UNIQUE,
+        email VARCHAR(254),
+        name VARCHAR(80),
         pass_hash TEXT NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS email VARCHAR(254);
+      ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS name VARCHAR(80);
+      CREATE UNIQUE INDEX IF NOT EXISTS baicbm_users_email_lower_unique ON baicbm_users (lower(email)) WHERE email IS NOT NULL;
       ALTER TABLE baicbm_projects ADD COLUMN IF NOT EXISTS owner_id INTEGER;
       ALTER TABLE baicbm_skills ADD COLUMN IF NOT EXISTS owner_id INTEGER;
     `);
@@ -117,6 +122,26 @@ const PUBLIC_FILES = { '/login': 'login.html', '/js/login.js': 'js/login.js', '/
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 app.get(Object.keys(PUBLIC_FILES), (req, res) => res.sendFile(path.join(publicDir, PUBLIC_FILES[req.path])));
 app.post('/api/auth/login', auth.login);
+app.post('/api/auth/register', async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const name = String(req.body?.name || '').trim().replace(/\\s+/g, ' ').slice(0, 80);
+  const password = String(req.body?.password || '');
+  const emailOk = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) && email.length <= 254;
+  if (!emailOk) return res.status(400).json({ ok: false, error: 'សូមបញ្ចូលអ៊ីមែលដែលត្រឹមត្រូវ' });
+  if (name.length < 2) return res.status(400).json({ ok: false, error: 'ឈ្មោះត្រូវមានយ៉ាងតិច 2 តួ' });
+  if (password.length < 8 || password.length > 200) return res.status(400).json({ ok: false, error: 'ពាក្យសម្ងាត់ត្រូវមាន 8-200 តួ' });
+  if (!requireDb(res)) return;
+  try {
+    const exists = await pool.query('SELECT 1 FROM baicbm_users WHERE lower(email) = $1', [email]);
+    if (exists.rowCount) return res.status(409).json({ ok: false, error: 'អ៊ីមែលនេះមានគណនីរួចហើយ' });
+    const created = await auth.register(req, res, { email, name, password });
+    if (!created.ok) return res.status(created.status).json({ ok: false, error: created.error });
+    res.status(201).json({ ok: true });
+  } catch (err) {
+    if (err.code === '23505') return res.status(409).json({ ok: false, error: 'អ៊ីមែលនេះមានគណនីរួចហើយ' });
+    fail(res, err);
+  }
+});
 
 // Everything registered after this line needs a valid session.
 app.use(async (req, res, next) => {
@@ -150,7 +175,7 @@ app.get('/api/auth/me', (req, res) => res.json({ ok: true, user: req.user }));
 app.get('/api/users', auth.requireAdmin, async (req, res) => {
   if (!requireDb(res)) return;
   try {
-    const r = await pool.query('SELECT id, username, created_at FROM baicbm_users ORDER BY id');
+    const r = await pool.query('SELECT id, username, email, name, created_at FROM baicbm_users ORDER BY id');
     res.json({ ok: true, items: r.rows });
   } catch (err) { fail(res, err); }
 });
