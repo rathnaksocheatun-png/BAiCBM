@@ -67,7 +67,7 @@ async function checkTransactionByMD5(md5) {
   });
   if (!response.ok) {
     let detail = '';
-    try { detail = (await response.text()).replace(/\\s+/g, ' ').slice(0, 240); } catch (_) {}
+    try { detail = (await response.text()).replace(/\s+/g, ' ').slice(0, 240); } catch (_) {}
     const err = new Error('Bakong API returned HTTP ' + response.status + (detail ? ': ' + detail : ''));
     err.status = response.status;
     const retryAfter = Number(response.headers.get('retry-after'));
