@@ -124,9 +124,9 @@ app.get(Object.keys(PUBLIC_FILES), (req, res) => res.sendFile(path.join(publicDi
 app.post('/api/auth/login', auth.login);
 app.post('/api/auth/register', auth.limit('register', 5, 60 * 60 * 1000), async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
-  const name = String(req.body?.name || '').trim().replace(/\\s+/g, ' ').slice(0, 80);
+  const name = String(req.body?.name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
   const password = String(req.body?.password || '');
-  const emailOk = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) && email.length <= 254;
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
   if (!emailOk) return res.status(400).json({ ok: false, error: 'សូមបញ្ចូលអ៊ីមែលដែលត្រឹមត្រូវ' });
   if (name.length < 2) return res.status(400).json({ ok: false, error: 'ឈ្មោះត្រូវមានយ៉ាងតិច 2 តួ' });
   if (password.length < 8 || password.length > 200) return res.status(400).json({ ok: false, error: 'ពាក្យសម្ងាត់ត្រូវមាន 8-200 តួ' });
