@@ -189,6 +189,7 @@ app.use(async (req, res, next) => {
   if (req.path.toLowerCase().startsWith('/api')) return res.status(401).json({ ok: false, error: 'សូមចូលគណនីសិន' });
   res.redirect('/login');
 });
+app.get('/membership', (req, res) => res.sendFile(path.join(publicDir, 'membership.html')));
 app.get('/admin', auth.requireAdmin, (req, res) => res.sendFile(path.join(publicDir, 'admin.html')));
 
 app.use('/api', auth.limit('api', 120, 60 * 1000));
