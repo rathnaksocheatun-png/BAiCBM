@@ -26,3 +26,5 @@ jobs:
           node --check server.js
           node --check auth.js
           node --check public/js/login.js
+          node --check public/js/session.js
+          node --check public/js/admin.js
