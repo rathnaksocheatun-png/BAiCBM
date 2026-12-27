@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { promisify } = require('util');
 const scrypt = promisify(crypto.scrypt);
 
+const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || '').trim().toLowerCase();
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const SESSION_MS = 12 * 60 * 60 * 1000;
@@ -105,7 +106,7 @@ module.exports = function createAuth(getPool) {
       return res.status(429).json({ ok: false, error: `ព្យាយាមច្រើនពេក សូមរង់ចាំ ${Math.ceil(wait / 60)} នាទី` });
     }
     try {
-      if (identifier === 'admin' && safeEqual(password, ADMIN_PASSWORD)) {
+      if (ADMIN_EMAIL && identifier === ADMIN_EMAIL && safeEqual(password, ADMIN_PASSWORD)) {
         issue(req, res, { id: 0 }, ADMIN_PASSWORD);
         return res.json({ ok: true });
       }
