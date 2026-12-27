@@ -71,10 +71,18 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadUsage(); });
 
   api('/api/auth/me').then(({ user }) => {
+    const bar = $('cloud-sync-bar');
+    if (bar && !document.getElementById('membership-link')) {
+      const link = document.createElement('a');
+      link.id = 'membership-link';
+      link.href = '/membership';
+      link.className = 'btn';
+      link.textContent = 'Membership';
+      bar.insertBefore(link, $('btn-logout'));
+    }
     if (!user.staff) return;
     const usersCard = $('users-card');
     if (usersCard) usersCard.classList.remove('hidden');
-    const bar = $('cloud-sync-bar');
     if (bar && !document.getElementById('admin-dashboard-link')) {
       const link = document.createElement('a');
       link.id = 'admin-dashboard-link';

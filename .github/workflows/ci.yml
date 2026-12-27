@@ -28,3 +28,4 @@ jobs:
           node --check public/js/login.js
           node --check public/js/session.js
           node --check public/js/admin.js
+          node --check public/js/membership.js
