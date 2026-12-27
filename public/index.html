@@ -30,7 +30,7 @@
 <button class="btn" id="btn-cloud-save-skill" type="button">រក្សាទុក Skill</button><a class="btn" href="/wallet" style="text-decoration:none">Wallet</a><button class="btn" id="btn-logout" type="button">ចាកចេញ</button>
 </div>
 </div>
-<nav aria-label="ម៉ឺនុយចម្បង" id="app-nav"><div class="wrap"><button class="nav-btn active" data-tab="video" type="button"><i data-lucide="clapperboard"></i><span>វីដេអូ</span></button><button class="nav-btn" data-tab="skill-claude" type="button"><i data-lucide="bot"></i><span>Claude Skill</span></button><button class="nav-btn" data-tab="skill-gemini" type="button"><i data-lucide="cpu"></i><span>Gemini Skill</span></button><button class="nav-btn" data-tab="mcp" type="button"><i data-lucide="audio-waveform"></i><span>KiriTTS MCP</span></button><button class="nav-btn" data-tab="settings" type="button"><i data-lucide="settings"></i><span>ការកំណត់</span></button></div></nav>
+<nav aria-label="ម៉ឺនុយចម្បង" id="app-nav"><div class="wrap"><button class="nav-btn active" data-tab="video" type="button"><i data-lucide="clapperboard"></i><span>វីដេអូ</span></button><button class="nav-btn" data-tab="skill-claude" type="button"><i data-lucide="shopping-bag"></i><span>Claude Skill</span></button><button class="nav-btn" data-tab="skill-gemini" type="button"><i data-lucide="shopping-bag"></i><span>Gemini Skill</span></button><button class="nav-btn" data-tab="mcp" type="button"><i data-lucide="audio-waveform"></i><span>KiriTTS MCP</span></button><button class="nav-btn" data-tab="settings" type="button"><i data-lucide="settings"></i><span>ការកំណត់</span></button></div></nav>
 </header>
 <main class="wrap" id="main">
 <!-- ==================== TAB 1: VIDEO STUDIO ==================== -->
@@ -299,157 +299,61 @@
 </div>
 </div>
 </section>
-<!-- ==================== TAB 2: SKILL GENERATOR (CLAUDE AI) ==================== -->
-<section class="tab-panel hidden grid grid-cols-1 lg:grid-cols-12 gap-6" id="panel-skill-claude">
-<div class="card lg:col-span-5 space-y-4">
-<div class="flex items-center justify-between">
-<div class="flex items-center gap-2">
-<div class="flex items-center justify-center">
-<i class="w-4 h-4" data-lucide="bot"></i>
-</div>
-<div>
-<h2 class="title">Claude AI Skill Builder</h2>
-<p class="hint">ទម្រង់ XML + MCP Tool Hooks + SKILL.md</p>
-</div>
-</div>
-<button class="btn flex items-center gap-1" id="btn-c2g">
-<span>→ Gemini</span>
-</button>
-</div>
-<div class="space-y-3">
-<div>
-<label class="lbl block">ឈ្មោះ Skill</label>
-<input class="field w-full" id="c-name" type="text" value="baicbm-khmer-video-creator"/>
-</div>
-<div>
-<label class="lbl block">គោលបំណង / Description</label>
-<textarea class="field w-full" id="c-desc" rows="2">Create original Khmer emotional nostalgia video scripts, call KiriTTS MCP for natural Khmer narration and word timestamps, and output ready-to-render SRT + scene.json.</textarea>
-</div>
-<div class="grid grid-cols-2 gap-3">
-<div>
-<label class="lbl block">ភាសាអាទិភាព</label>
-<select class="field w-full" id="c-lang">
-<option value="Khmer (ភាសាខ្មែរអាទិភាព)">Khmer (អាទិភាព)</option>
-<option value="English">English</option>
-<option value="Khmer + English Mixed">Khmer + English</option>
-</select>
-</div>
-<div>
-<label class="lbl block">ទម្រង់ Claude</label>
-<select class="field w-full" id="c-format">
-<option value="Claude Project + MCP">Claude Project + MCP</option>
-<option value="Claude Code SKILL.md">Claude Code SKILL.md</option>
-<option value="System Prompt (XML)">System Prompt (XML)</option>
-</select>
-</div>
-</div>
-<div>
-<label class="lbl block">KiriTTS MCP Tools</label>
-<div class="flex flex-wrap gap-1.5" id="c-mcp-tools"></div>
-</div>
-<div>
-<label class="lbl block">ច្បាប់សំខាន់ៗ (1 ជួរ = 1 ច្បាប់)</label>
-<textarea class="field w-full" id="c-rules" rows="4">Zero horror elements; focus on warmth, friendship, and emotional truth.
-Always check KiriTTS get_usage before generating long audio.
-Use natural Khmer phrasing without emoji or speaker tags in TTS input.
-Return SRT captions aligned with get_word_timestamps.</textarea>
-</div>
-</div>
-</div>
-<div class="card lg:col-span-7 flex flex-col gap-3">
-<div class="flex items-center justify-between flex-wrap gap-2">
-<div class="flex items-center gap-2">
-<h3 class="title">Claude Skill Output</h3>
-<span class="badge ok" id="c-validator">Valid</span>
-</div>
-<div class="flex items-center gap-2">
-<button class="btn flex items-center gap-1.5" id="btn-c-copy">
-<i class="w-3.5 h-3.5" data-lucide="copy"></i> Copy
-            </button>
-<button class="btn btn-primary flex items-center gap-1.5" id="btn-c-dl">
-<i class="w-3.5 h-3.5" data-lucide="download"></i> Download SKILL.md
-            </button>
-</div>
-</div>
-<pre class="code-pane overflow-auto flex-1" id="c-output"></pre>
-</div>
+<!-- ==================== TAB 2: CLAUDE SKILL MARKETPLACE ==================== -->
+<section class="tab-panel hidden space-y-5" id="panel-skill-claude">
+  <div class="flex items-center justify-between flex-wrap gap-3">
+    <div><h2 class="title">Claude Skill Marketplace</h2><p class="hint">ស្វែងរក ទិញ និងដាក់លក់ Skill សម្រាប់ Claude AI</p></div>
+    <a class="btn" href="/wallet" style="text-decoration:none">Wallet / បញ្ចូលប្រាក់</a>
+  </div>
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <div class="card lg:col-span-5 space-y-3">
+      <h3 class="title">ដាក់លក់ Skill ថ្មី</h3>
+      <form class="space-y-3 marketplace-form" id="market-form-claude" data-platform="claude">
+        <div><label class="lbl" for="market-title-claude">ឈ្មោះ Skill</label><input class="field" id="market-title-claude" name="title" maxlength="160" required placeholder="ឧ. Khmer Content Creator Skill"/></div>
+        <div><label class="lbl" for="market-desc-claude">ការពិពណ៌នា</label><textarea class="field" id="market-desc-claude" name="description" rows="2" maxlength="2000" placeholder="Skill នេះអាចជួយអ្វីខ្លះ?"></textarea></div>
+        <div><label class="lbl" for="market-image-claude">តំណរូបភាពគម្រប (HTTPS)</label><input class="field" id="market-image-claude" name="image_url" type="url" placeholder="https://..."/></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="lbl" for="market-price-claude">តម្លៃ</label><input class="field" id="market-price-claude" name="price" type="number" min="0.01" step="0.01" required placeholder="1.00"/></div>
+          <div><label class="lbl" for="market-currency-claude">រូបិយប័ណ្ណ</label><select class="field" id="market-currency-claude" name="currency"><option value="USD">USD</option><option value="KHR">KHR</option></select></div>
+        </div>
+        <div><label class="lbl" for="market-content-claude">Skill Content / SKILL.md</label><textarea class="field" id="market-content-claude" name="content" rows="7" required placeholder="បិទភ្ជាប់មាតិកា Skill របស់អ្នកនៅទីនេះ..."></textarea></div>
+        <button class="btn btn-primary w-full" type="submit">ដាក់លក់ក្នុង Marketplace</button>
+        <p class="hint" id="market-status-claude" aria-live="polite">ការទូទាត់នឹងកាត់ពី Wallet ដោយស្វ័យប្រវត្តិ។</p>
+      </form>
+    </div>
+    <div class="lg:col-span-7 space-y-3">
+      <div class="flex items-center justify-between"><h3 class="title">Skill ដែលមានលក់</h3><button class="btn" type="button" data-market-refresh="claude">Refresh</button></div>
+      <div class="market-grid" id="market-list-claude"><div class="card hint">កំពុងទាញយក Skill...</div></div>
+    </div>
+  </div>
 </section>
-<!-- ==================== TAB 3: SKILL GENERATOR (GEMINI) ==================== -->
-<section class="tab-panel hidden grid grid-cols-1 lg:grid-cols-12 gap-6" id="panel-skill-gemini">
-<div class="card lg:col-span-5 space-y-4">
-<div class="flex items-center justify-between">
-<div class="flex items-center gap-2">
-<div class="flex items-center justify-center">
-<i class="w-4 h-4" data-lucide="cpu"></i>
-</div>
-<div>
-<h2 class="title">Gemini Skill Builder</h2>
-<p class="hint">ទម្រង់ YAML Frontmatter + Bundled Scripts</p>
-</div>
-</div>
-<button class="btn flex items-center gap-1" id="btn-g2c">
-<span>→ Claude</span>
-</button>
-</div>
-<div class="space-y-3">
-<div>
-<label class="lbl block">ឈ្មោះ Skill</label>
-<input class="field w-full" id="g-name" type="text" value="zick-siik-video-studio"/>
-</div>
-<div>
-<label class="lbl block">គោលបំណង / Description</label>
-<textarea class="field w-full" id="g-desc" rows="2">Generate original Khmer-first 9:16 and 16:9 videos using AI Slideshow or 3D Cel-Shaded pipeline with KiriTTS voiceover, Khmer Unicode SRT captions, and SFX-only -14 LUFS mastering.</textarea>
-</div>
-<div class="grid grid-cols-2 gap-3">
-<div>
-<label class="lbl block">ភាសាអាទិភាព</label>
-<select class="field w-full" id="g-lang">
-<option value="Khmer (ភាសាខ្មែរអាទិភាព)">Khmer (អាទិភាព)</option>
-<option value="English">English</option>
-<option value="Khmer + English Mixed">Khmer + English</option>
-</select>
-</div>
-<div>
-<label class="lbl block">ប្រភេទ Output</label>
-<select class="field w-full" id="g-output-type">
-<option value="MP4 Video + SRT">MP4 Video + SRT</option>
-<option value="Interactive HTML Web App">Interactive HTML</option>
-<option value="Google Docs / Sheets">Google Workspace</option>
-<option value="Python / Node Scripts">Code Scripts</option>
-</select>
-</div>
-</div>
-<div>
-<label class="lbl block">Bundled Scripts</label>
-<div class="flex flex-wrap gap-1.5" id="g-scripts"></div>
-</div>
-<div>
-<label class="lbl block">ជំហាន Workflow (1 ជួរ = 1 ជំហាន)</label>
-<textarea class="field w-full" id="g-steps" rows="4">Greet in Khmer and confirm output language.
-Generate 10 fresh monetization-safe story ideas.
-Confirm format (9:16 Shorts or 16:9 Long-Form) and voice mode.
-Write original 7-beat script and pair with KiriTTS MCP audio + SRT.
-Render preview contact sheet before full MP4 export.</textarea>
-</div>
-</div>
-</div>
-<div class="card lg:col-span-7 flex flex-col gap-3">
-<div class="flex items-center justify-between flex-wrap gap-2">
-<div class="flex items-center gap-2">
-<h3 class="title">Gemini Skill Output</h3>
-<span class="badge ok" id="g-validator">Valid</span>
-</div>
-<div class="flex items-center gap-2">
-<button class="btn flex items-center gap-1.5" id="btn-g-copy">
-<i class="w-3.5 h-3.5" data-lucide="copy"></i> Copy
-            </button>
-<button class="btn btn-primary flex items-center gap-1.5" id="btn-g-dl">
-<i class="w-3.5 h-3.5" data-lucide="download"></i> Download SKILL.md
-            </button>
-</div>
-</div>
-<pre class="code-pane overflow-auto flex-1" id="g-output"></pre>
-</div>
+<!-- ==================== TAB 3: GEMINI SKILL MARKETPLACE ==================== -->
+<section class="tab-panel hidden space-y-5" id="panel-skill-gemini">
+  <div class="flex items-center justify-between flex-wrap gap-3">
+    <div><h2 class="title">Gemini Skill Marketplace</h2><p class="hint">ស្វែងរក ទិញ និងដាក់លក់ Skill សម្រាប់ Gemini AI</p></div>
+    <a class="btn" href="/wallet" style="text-decoration:none">Wallet / បញ្ចូលប្រាក់</a>
+  </div>
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <div class="card lg:col-span-5 space-y-3">
+      <h3 class="title">ដាក់លក់ Skill ថ្មី</h3>
+      <form class="space-y-3 marketplace-form" id="market-form-gemini" data-platform="gemini">
+        <div><label class="lbl" for="market-title-gemini">ឈ្មោះ Skill</label><input class="field" id="market-title-gemini" name="title" maxlength="160" required placeholder="ឧ. Khmer Content Creator Skill"/></div>
+        <div><label class="lbl" for="market-desc-gemini">ការពិពណ៌នា</label><textarea class="field" id="market-desc-gemini" name="description" rows="2" maxlength="2000" placeholder="Skill នេះអាចជួយអ្វីខ្លះ?"></textarea></div>
+        <div><label class="lbl" for="market-image-gemini">តំណរូបភាពគម្រប (HTTPS)</label><input class="field" id="market-image-gemini" name="image_url" type="url" placeholder="https://..."/></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="lbl" for="market-price-gemini">តម្លៃ</label><input class="field" id="market-price-gemini" name="price" type="number" min="0.01" step="0.01" required placeholder="1.00"/></div>
+          <div><label class="lbl" for="market-currency-gemini">រូបិយប័ណ្ណ</label><select class="field" id="market-currency-gemini" name="currency"><option value="USD">USD</option><option value="KHR">KHR</option></select></div>
+        </div>
+        <div><label class="lbl" for="market-content-gemini">Skill Content / SKILL.md</label><textarea class="field" id="market-content-gemini" name="content" rows="7" required placeholder="បិទភ្ជាប់មាតិកា Skill របស់អ្នកនៅទីនេះ..."></textarea></div>
+        <button class="btn btn-primary w-full" type="submit">ដាក់លក់ក្នុង Marketplace</button>
+        <p class="hint" id="market-status-gemini" aria-live="polite">ការទូទាត់នឹងកាត់ពី Wallet ដោយស្វ័យប្រវត្តិ។</p>
+      </form>
+    </div>
+    <div class="lg:col-span-7 space-y-3">
+      <div class="flex items-center justify-between"><h3 class="title">Skill ដែលមានលក់</h3><button class="btn" type="button" data-market-refresh="gemini">Refresh</button></div>
+      <div class="market-grid" id="market-list-gemini"><div class="card hint">កំពុងទាញយក Skill...</div></div>
+    </div>
+  </div>
 </section>
 <!-- ==================== TAB 4: KIRITTS MCP HUB ==================== -->
 <section class="tab-panel hidden space-y-5" id="panel-mcp">
