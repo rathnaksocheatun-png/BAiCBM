@@ -157,6 +157,8 @@ app.use(async (req, res, next) => {
   if (req.path.toLowerCase().startsWith('/api')) return res.status(401).json({ ok: false, error: 'សូមចូលគណនីសិន' });
   res.redirect('/login');
 });
+app.get('/admin', auth.requireAdmin, (req, res) => res.sendFile(path.join(publicDir, 'admin.html')));
+
 app.use('/api', auth.limit('api', 120, 60 * 1000));
 const AI_PER_MINUTE = 15;
 const AI_PER_DAY = 200;
@@ -170,6 +172,19 @@ app.get('/api/usage', (req, res) => res.json({
   day: auth.peek('ai-day', req.user.id, AI_PER_DAY)
 }));
 app.get('/api/auth/me', (req, res) => res.json({ ok: true, user: req.user }));
+
+// Admin dashboard summary; all counts are computed from live PostgreSQL tables.
+app.get('/api/admin/overview', auth.requireAdmin, async (req, res) => {
+  if (!requireDb(res)) return;
+  try {
+    const [users, projects, skills] = await Promise.all([
+      pool.query('SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL \'7 days\')::int AS new_week FROM baicbm_users'),
+      pool.query('SELECT COUNT(*)::int AS total FROM baicbm_projects'),
+      pool.query('SELECT COUNT(*)::int AS total FROM baicbm_skills')
+    ]);
+    res.json({ ok: true, stats: { users: users.rows[0], projects: projects.rows[0].total, skills: skills.rows[0].total } });
+  } catch (err) { fail(res, err); }
+});
 
 // ==================== USER MANAGEMENT (admin only) ====================
 app.get('/api/users', auth.requireAdmin, async (req, res) => {
