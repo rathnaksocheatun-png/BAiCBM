@@ -36,7 +36,6 @@ async function generateDepositQR({ amountMinor, currency, billNumber }) {
     storeLabel: 'BAiCBM',
     terminalLabel: 'Wallet',
     purposeOfTransaction: 'Wallet top-up',
-    languagePreference: 'km',
     expirationTimestamp: String(expiresAt)
   };
   const info = new IndividualInfo(ACCOUNT_ID, MERCHANT_NAME, MERCHANT_CITY, optionalData);
