@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="km"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BAiCBM Skill Admin</title><link rel="stylesheet" href="/css/style.css"><style>
+.admin-form{display:grid;grid-template-columns:1fr 1fr;gap:12px}.admin-form .wide{grid-column:1/-1}.admin-list{display:grid;gap:10px;margin-top:18px}.admin-item{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+@media(max-width:600px){.admin-form{grid-template-columns:1fr}.admin-form .wide{grid-column:auto}}
+</style></head><body><main class="wrap"><header class="store-head"><div><h1>Skill Marketplace Admin</h1><p class="hint">បន្ថែម Skill និងបង្កើតកូនសោដោះសោ</p></div><a class="btn" href="/admin">Admin Dashboard</a></header>
+<section class="card"><h2 class="title">បន្ថែម Skill ថ្មី</h2><form id="skill-form" class="admin-form" style="margin-top:14px">
+<div><label class="lbl">Platform</label><select class="field" id="platform"><option value="claude">Claude Skill</option><option value="gemini">Gemini Skill</option></select></div>
+<div><label class="lbl">តម្លៃ (KHR)</label><input class="field" id="price" type="number" min="1" required placeholder="ឧ. 5000"></div>
+<div class="wide"><label class="lbl">ចំណងជើង Skill</label><input class="field" id="title" required maxlength="160"></div>
+<div class="wide"><label class="lbl">ការពិពណ៌នា</label><textarea class="field" id="description" rows="2"></textarea></div>
+<div><label class="lbl">រូបភាព Cover</label><input class="field" id="image" type="file" accept="image/png,image/jpeg,image/webp"></div>
+<div><label class="lbl">ឯកសារ Skill</label><input class="field" id="file" type="file" accept=".md,.txt,.json,.yaml,.yml"></div>
+<div class="wide"><button class="btn btn-primary" type="submit">Upload និង Publish Skill</button><p class="error" id="form-msg"></p></div>
+</form></section><section class="card" style="margin-top:18px"><h2 class="title">Skill ដែលបានដាក់លក់</h2><div class="admin-list" id="admin-list">កំពុងទាញយក...</div></section>
+</main><script src="/js/admin-skills.js"></script></body></html>
