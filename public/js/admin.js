@@ -11,7 +11,7 @@ async function api(url, options={}) {
 }
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const date=value=>value?new Date(value).toLocaleString():'—';
-const money=p=>((Number(p.amount_minor||0)/100).toFixed(2)+' '+esc(p.currency));
+const money=p=>((Number(p.amount_minor||0)/(p.currency==='KHR'?1:100)).toLocaleString(undefined,{minimumFractionDigits:p.currency==='KHR'?0:2,maximumFractionDigits:p.currency==='KHR'?0:2})+' '+esc(p.currency));
 function renderUsers(){
  const q=$('search').value.trim().toLowerCase();
  const rows=users.filter(u=>[u.id,u.name,u.email,u.username].some(v=>String(v??'').toLowerCase().includes(q)));
