@@ -83,7 +83,6 @@
     if (!user.staff) return;
     const usersCard = $('users-card');
     if (usersCard) usersCard.classList.remove('hidden');
-    const bar = $('cloud-sync-bar');
     if (bar && !document.getElementById('admin-dashboard-link')) {
       const link = document.createElement('a');
       link.id = 'admin-dashboard-link';
