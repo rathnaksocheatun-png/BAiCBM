@@ -85,7 +85,6 @@ function validatePaidTransaction(apiResult, expected) {
   const paidMinor = toMinor(data.amount ?? data.Amount, currency);
   const hash = String(data.hash || data.Hash || '').trim().toLowerCase();
   if (!hash || !toAccount || toAccount !== ACCOUNT_ID.toLowerCase()) return false;
-  if (expected.md5 && hash !== String(expected.md5).trim().toLowerCase()) return false;
   if (currency !== expected.currency || paidMinor !== Number(expected.amountMinor)) return false;
   return true;
 }
