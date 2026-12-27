@@ -47,6 +47,17 @@
     }
   }
 
+  function updateAmountRules() {
+    const currency = $('currency').value;
+    const amount = $('amount');
+    amount.min = currency === 'USD' ? '0.01' : '100';
+    amount.step = currency === 'USD' ? '0.01' : '1';
+    amount.placeholder = currency === 'USD' ? '0.01' : '100';
+    if (amount.value && Number(amount.value) < Number(amount.min)) amount.value = '';
+  }
+  $('currency').addEventListener('change', updateAmountRules);
+  updateAmountRules();
+
   $('deposit-form').addEventListener('submit', async event => {
     event.preventDefault();
     const button = $('create');
