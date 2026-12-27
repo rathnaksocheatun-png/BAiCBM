@@ -4,7 +4,7 @@ $('membership-form').addEventListener('submit',async e=>{
  e.preventDefault();const btn=$('submit'),notice=$('notice');btn.disabled=true;notice.className='notice';notice.textContent='កំពុងដាក់ស្នើ...';
  const currency=$('currency').value,raw=Number($('amount').value);
  const amount_minor=Math.round(currency==='KHR'?raw:raw*100);
- const payload={plan:$('plan').value.trim().toLowerCase(),period_days:Number($('period').value),amount_minor,currency,payment_method:$('method').value.trim().toLowerCase().replace(/\s+/g,'_'),reference:$('reference').value.trim(),proof_url:$('proof').value.trim()};
+ const payload={plan:$('plan').value.trim().toLowerCase(),period_days:Number($('period').value),amount_minor,currency,payment_method:$('method').value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g,'_').replace(/^_+|_+$/g,''),reference:$('reference').value.trim(),proof_url:$('proof').value.trim()};
  try{
   const response=await fetch('/api/membership/payments',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   const data=await response.json().catch(()=>({}));
