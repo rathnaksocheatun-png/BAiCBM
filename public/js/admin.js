@@ -15,12 +15,15 @@ const money=p=>((Number(p.amount_minor||0)/100).toFixed(2)+' '+esc(p.currency));
 function renderUsers(){
  const q=$('search').value.trim().toLowerCase();
  const rows=users.filter(u=>[u.id,u.name,u.email,u.username].some(v=>String(v??'').toLowerCase().includes(q)));
- $('users-body').innerHTML=rows.length?rows.map(u=>'<tr>'+
-  '<td><strong>'+esc(u.name||u.username)+'</strong><br><small>'+esc(u.email||u.username)+' · #'+esc(u.id)+'</small></td>'+
-  '<td>'+(canManage?'<select class="search role-select" data-role="'+esc(u.id)+'" '+(u.id===0?'disabled':'')+'><option value="user" '+(u.role==='user'?'selected':'')+'>User</option><option value="moderator" '+(u.role==='moderator'?'selected':'')+'>Moderator</option><option value="admin" '+(u.role==='admin'?'selected':'')+'>Admin</option></select></td>'+
-  '<td><span class="pill">'+esc(u.membership_plan||'free')+' · '+esc(u.membership_status||'inactive')+'</span></td>'+
-  '<td><small>'+esc(date(u.membership_expires_at))+'</small></td>'+
-  '<td><button class="btn small" data-save-role="'+esc(u.id)+'" '+(u.id===0?'disabled':'')+'>រក្សាទុក Role</button> <button class="btn small" data-membership="'+esc(u.id)+'" '+(u.id===0?'disabled':'')+'>Membership</button></td></tr>').join(''):'<tr><td colspan="5" class="empty">រកមិនឃើញគណនី</td></tr>';
+ $('users-body').innerHTML=rows.length?rows.map(u=>{
+  const roleCell=canManage
+   ? '<select class="search role-select" data-role="'+esc(u.id)+'" '+(u.id===0?'disabled':'')+'><option value="user" '+(u.role==='user'?'selected':'')+'>User</option><option value="moderator" '+(u.role==='moderator'?'selected':'')+'>Moderator</option><option value="admin" '+(u.role==='admin'?'selected':'')+'>Admin</option></select>'
+   : '<span class="pill">'+esc(u.role||'user')+'</span>';
+  const actions=canManage
+   ? '<button class="btn small" data-save-role="'+esc(u.id)+'" '+(u.id===0?'disabled':'')+'>រក្សាទុក Role</button> <button class="btn small" data-membership="'+esc(u.id)+'" '+(u.id===0?'disabled':'')+'>Membership</button>'
+   : '<small>View only</small>';
+  return '<tr><td><strong>'+esc(u.name||u.username)+'</strong><br><small>'+esc(u.email||u.username)+' · #'+esc(u.id)+'</small></td><td>'+roleCell+'</td><td><span class="pill">'+esc(u.membership_plan||'free')+' · '+esc(u.membership_status||'inactive')+'</span></td><td><small>'+esc(date(u.membership_expires_at))+'</small></td><td>'+actions+'</td></tr>';
+ }).join(''):'<tr><td colspan="5" class="empty">រកមិនឃើញគណនី</td></tr>';
 }
 function renderPayments(){
  $('payments-body').innerHTML=payments.length?payments.map(p=>{
