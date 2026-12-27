@@ -80,24 +80,6 @@ async function initDatabase() {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
 
-      CREATE TABLE IF NOT EXISTS baicbm_marketplace_skills (
-        id BIGSERIAL PRIMARY KEY, seller_id INTEGER NOT NULL REFERENCES baicbm_users(id) ON DELETE CASCADE,
-        platform VARCHAR(16) NOT NULL CHECK (platform IN ('claude','gemini')),
-        title VARCHAR(160) NOT NULL, description TEXT NOT NULL DEFAULT '', image_url TEXT NOT NULL DEFAULT '',
-        price_minor BIGINT NOT NULL CHECK (price_minor > 0), currency VARCHAR(3) NOT NULL CHECK (currency IN ('USD','KHR')),
-        content TEXT NOT NULL, active BOOLEAN NOT NULL DEFAULT TRUE,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      );
-      CREATE INDEX IF NOT EXISTS baicbm_marketplace_platform_idx ON baicbm_marketplace_skills(platform,active,created_at DESC);
-      CREATE TABLE IF NOT EXISTS baicbm_marketplace_purchases (
-        id BIGSERIAL PRIMARY KEY, buyer_id INTEGER NOT NULL REFERENCES baicbm_users(id) ON DELETE CASCADE,
-        listing_id BIGINT NOT NULL REFERENCES baicbm_marketplace_skills(id) ON DELETE RESTRICT,
-        seller_id INTEGER NOT NULL REFERENCES baicbm_users(id) ON DELETE CASCADE,
-        amount_minor BIGINT NOT NULL CHECK (amount_minor > 0), currency VARCHAR(3) NOT NULL CHECK (currency IN ('USD','KHR')),
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE(buyer_id,listing_id)
-      );
-      CREATE INDEX IF NOT EXISTS baicbm_marketplace_purchases_buyer_idx ON baicbm_marketplace_purchases(buyer_id,created_at DESC);
-
       CREATE TABLE IF NOT EXISTS baicbm_users (
         id SERIAL PRIMARY KEY,
         username VARCHAR(40) NOT NULL UNIQUE,
@@ -116,6 +98,24 @@ async function initDatabase() {
       ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS membership_status VARCHAR(20) NOT NULL DEFAULT 'inactive';
       ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS membership_expires_at TIMESTAMPTZ;
       ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+      CREATE TABLE IF NOT EXISTS baicbm_marketplace_skills (
+        id BIGSERIAL PRIMARY KEY, seller_id INTEGER NOT NULL REFERENCES baicbm_users(id) ON DELETE CASCADE,
+        platform VARCHAR(16) NOT NULL CHECK (platform IN ('claude','gemini')),
+        title VARCHAR(160) NOT NULL, description TEXT NOT NULL DEFAULT '', image_url TEXT NOT NULL DEFAULT '',
+        price_minor BIGINT NOT NULL CHECK (price_minor > 0), currency VARCHAR(3) NOT NULL CHECK (currency IN ('USD','KHR')),
+        content TEXT NOT NULL, active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS baicbm_marketplace_platform_idx ON baicbm_marketplace_skills(platform,active,created_at DESC);
+      CREATE TABLE IF NOT EXISTS baicbm_marketplace_purchases (
+        id BIGSERIAL PRIMARY KEY, buyer_id INTEGER NOT NULL REFERENCES baicbm_users(id) ON DELETE CASCADE,
+        listing_id BIGINT NOT NULL REFERENCES baicbm_marketplace_skills(id) ON DELETE RESTRICT,
+        seller_id INTEGER NOT NULL REFERENCES baicbm_users(id) ON DELETE CASCADE,
+        amount_minor BIGINT NOT NULL CHECK (amount_minor > 0), currency VARCHAR(3) NOT NULL CHECK (currency IN ('USD','KHR')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE(buyer_id,listing_id)
+      );
+      CREATE INDEX IF NOT EXISTS baicbm_marketplace_purchases_buyer_idx ON baicbm_marketplace_purchases(buyer_id,created_at DESC);
       CREATE TABLE IF NOT EXISTS baicbm_payments (
         id BIGSERIAL PRIMARY KEY,
         user_id INTEGER NOT NULL REFERENCES baicbm_users(id) ON DELETE CASCADE,
