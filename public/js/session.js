@@ -91,6 +91,14 @@
       link.textContent = 'គ្រប់គ្រង Admin';
       bar.insertBefore(link, $('btn-logout'));
     }
+    if (bar && user.admin && !document.getElementById('admin-skills-link')) {
+      const link = document.createElement('a');
+      link.id = 'admin-skills-link';
+      link.href = '/admin/skills';
+      link.className = 'btn';
+      link.textContent = 'គ្រប់គ្រង Skills';
+      bar.insertBefore(link, $('btn-logout'));
+    }
     return loadUsers();
   }).catch(e => {
     const list = $('user-list');
