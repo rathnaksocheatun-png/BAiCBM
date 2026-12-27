@@ -530,7 +530,7 @@ async function pollBakongDeposits() {
   try {
     await pool.query("UPDATE baicbm_wallet_deposits SET status='expired' WHERE status='pending' AND expires_at <= NOW()");
     const pending = await pool.query(
-      "SELECT id,user_id,amount_minor,currency,qr_md5,expires_at FROM baicbm_wallet_deposits WHERE status='pending' AND expires_at > NOW() ORDER BY created_at ASC LIMIT 20"
+      "SELECT id,user_id,amount_minor,currency,qr_md5,expires_at FROM baicbm_wallet_deposits WHERE status='pending' AND expires_at > NOW() ORDER BY created_at ASC LIMIT 10"
     );
     for (const deposit of pending.rows) await checkBakongDeposit(deposit);
   } catch (err) {
@@ -555,7 +555,7 @@ app.get('/api/wallet', async (req, res) => {
   } catch (err) { fail(res, err); }
 });
 
-app.post('/api/wallet/deposits', async (req, res) => {
+app.post('/api/wallet/deposits', auth.limit('wallet-deposit', 5, 60 * 60 * 1000), async (req, res) => {
   if (!requireDb(res)) return;
   if (!bakong.configReady()) return res.status(503).json({ok:false,error:'Bakong មិនទាន់កំណត់រួចរាល់ទេ។ សូមទាក់ទង Admin។'});
   const currency = String(req.body?.currency || '').trim().toUpperCase();
@@ -597,8 +597,8 @@ app.get('/api/wallet/deposits/:id', async (req, res) => {
     );
     if (!found.rowCount) return res.status(404).json({ok:false,error:'Deposit not found'});
     const deposit = found.rows[0];
-    if (deposit.status === 'pending' && new Date(deposit.expires_at).getTime() > Date.now()) {
-      await checkBakongDeposit({...deposit,qr_md5:(await pool.query('SELECT qr_md5 FROM baicbm_wallet_deposits WHERE id=$1',[id])).rows[0].qr_md5});
+    if (deposit.status === 'pending' && new Date(deposit.expires_at).getTime() <= Date.now()) {
+      await pool.query("UPDATE baicbm_wallet_deposits SET status='expired' WHERE id=$1 AND user_id=$2 AND status='pending'", [id,req.user.id]);
     }
     const latest = await pool.query(
       'SELECT id,amount_minor,currency,status,expires_at,created_at,paid_at FROM baicbm_wallet_deposits WHERE id=$1 AND user_id=$2',
