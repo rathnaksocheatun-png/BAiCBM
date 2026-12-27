@@ -78,6 +78,24 @@ async function initDatabase() {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
 
+      CREATE TABLE IF NOT EXISTS baicbm_store_skills (
+        id SERIAL PRIMARY KEY, platform VARCHAR(16) NOT NULL CHECK (platform IN ('claude','gemini')),
+        title VARCHAR(160) NOT NULL, description TEXT NOT NULL DEFAULT '',
+        price_minor INTEGER NOT NULL CHECK (price_minor > 0), currency VARCHAR(8) NOT NULL DEFAULT 'KHR',
+        image_data TEXT NOT NULL DEFAULT '', file_name VARCHAR(200) NOT NULL, file_content TEXT NOT NULL,
+        published BOOLEAN NOT NULL DEFAULT TRUE, created_by INTEGER,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE TABLE IF NOT EXISTS baicbm_skill_keys (
+        id BIGSERIAL PRIMARY KEY, skill_id INTEGER NOT NULL REFERENCES baicbm_store_skills(id) ON DELETE CASCADE,
+        key_hash VARCHAR(64) NOT NULL UNIQUE, key_hint VARCHAR(12) NOT NULL,
+        redeemed_by INTEGER, redeemed_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE TABLE IF NOT EXISTS baicbm_skill_unlocks (
+        user_id INTEGER NOT NULL, skill_id INTEGER NOT NULL REFERENCES baicbm_store_skills(id) ON DELETE CASCADE,
+        key_id BIGINT NOT NULL UNIQUE REFERENCES baicbm_skill_keys(id), unlocked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY(user_id, skill_id)
+      );
       CREATE TABLE IF NOT EXISTS baicbm_users (
         id SERIAL PRIMARY KEY,
         username VARCHAR(40) NOT NULL UNIQUE,
@@ -558,6 +576,105 @@ app.delete('/api/skills/:id', async (req, res) => {
   } catch (err) {
     fail(res, err);
   }
+});
+
+// ==================== SKILL MARKETPLACE & ONE-TIME KEYS ====================
+const crypto = require('crypto');
+app.get('/skills-store', (req, res) => res.sendFile(path.join(publicDir, 'marketplace.html')));
+app.get('/admin/skills', auth.requireAdmin, (req, res) => res.sendFile(path.join(publicDir, 'admin-skills.html')));
+
+app.get('/api/store/skills', async (req, res) => {
+  if (!requireDb(res)) return;
+  const platform = String(req.query.platform || '').toLowerCase();
+  if (!['claude','gemini'].includes(platform)) return res.status(400).json({ok:false,error:'Invalid platform'});
+  try {
+    const r = await pool.query(`SELECT s.id,s.platform,s.title,s.description,s.price_minor,s.currency,s.image_data,s.file_name,s.created_at,
+      EXISTS(SELECT 1 FROM baicbm_skill_unlocks u WHERE u.user_id=$1 AND u.skill_id=s.id) AS unlocked
+      FROM baicbm_store_skills s WHERE s.platform=$2 AND s.published=TRUE ORDER BY s.created_at DESC`,[req.user.id,platform]);
+    res.json({ok:true,items:r.rows});
+  } catch(err){ fail(res,err); }
+});
+app.get('/api/store/skills/:id/file', async (req,res)=>{
+  if(!requireDb(res)) return;
+  const id=Number(req.params.id);
+  if(!Number.isInteger(id)||id<=0) return res.status(400).json({ok:false,error:'Invalid skill'});
+  try{
+    const r=await pool.query(`SELECT s.file_name,s.file_content FROM baicbm_store_skills s
+      JOIN baicbm_skill_unlocks u ON u.skill_id=s.id AND u.user_id=$1
+      WHERE s.id=$2 AND s.published=TRUE`,[req.user.id,id]);
+    if(!r.rowCount) return res.status(403).json({ok:false,error:'Skill locked. Redeem a valid key first.'});
+    res.setHeader('Content-Type','text/markdown; charset=utf-8');
+    res.setHeader('Content-Disposition',`attachment; filename="${String(r.rows[0].file_name).replace(/[^a-zA-Z0-9._-]/g,'_')}"`);
+    res.send(r.rows[0].file_content);
+  }catch(err){fail(res,err);}
+});
+app.post('/api/store/keys/redeem', async(req,res)=>{
+  if(!requireDb(res)) return;
+  const code=String(req.body?.key||'').trim().toUpperCase();
+  if(!/^[A-F0-9-]{20,64}$/.test(code)) return res.status(400).json({ok:false,error:'កូនសោមិនត្រឹមត្រូវ'});
+  const digest=crypto.createHash('sha256').update(code).digest('hex');
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const k=await client.query('SELECT id,skill_id,redeemed_by FROM baicbm_skill_keys WHERE key_hash=$1 FOR UPDATE',[digest]);
+    if(!k.rowCount){await client.query('ROLLBACK');return res.status(404).json({ok:false,error:'រកកូនសោមិនឃើញ'});}
+    if(k.rows[0].redeemed_by!==null){await client.query('ROLLBACK');return res.status(409).json({ok:false,error:'កូនសោនេះត្រូវបានប្រើរួចហើយ'});}
+    await client.query('INSERT INTO baicbm_skill_unlocks(user_id,skill_id,key_id) VALUES($1,$2,$3)',[req.user.id,k.rows[0].skill_id,k.rows[0].id]);
+    await client.query('UPDATE baicbm_skill_keys SET redeemed_by=$1,redeemed_at=NOW() WHERE id=$2',[req.user.id,k.rows[0].id]);
+    await client.query('COMMIT');
+    res.json({ok:true,skill_id:k.rows[0].skill_id,message:'បានដោះសោ Skill'});
+  }catch(err){await client.query('ROLLBACK').catch(()=>{});if(err.code==='23505')return res.status(409).json({ok:false,error:'អ្នកបានដោះសោ Skill នេះរួចហើយ'});fail(res,err);}
+  finally{client.release();}
+});
+app.get('/api/admin/store/skills',auth.requireAdmin,async(req,res)=>{
+  if(!requireDb(res))return;
+  try{
+    const r=await pool.query(`SELECT s.id,s.platform,s.title,s.description,s.price_minor,s.currency,s.file_name,s.published,s.created_at,
+      (SELECT COUNT(*)::int FROM baicbm_skill_keys k WHERE k.skill_id=s.id) AS keys_created,
+      (SELECT COUNT(*)::int FROM baicbm_skill_unlocks u WHERE u.skill_id=s.id) AS unlocks
+      FROM baicbm_store_skills s ORDER BY s.created_at DESC`);
+    res.json({ok:true,items:r.rows});
+  }catch(err){fail(res,err);}
+});
+app.post('/api/admin/store/skills',auth.requireAdmin,async(req,res)=>{
+  if(!requireDb(res))return;
+  const platform=String(req.body?.platform||'').toLowerCase(), title=String(req.body?.title||'').trim().slice(0,160);
+  const description=String(req.body?.description||'').trim().slice(0,2000);
+  const fileName=String(req.body?.file_name||'skill.md').replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,200);
+  const content=String(req.body?.file_content||''), price=Number(req.body?.price_minor), image=String(req.body?.image_data||'');
+  if(!['claude','gemini'].includes(platform)||title.length<2||!content||content.length>200000||!Number.isSafeInteger(price)||price<1||price>100000000||
+    (image&&!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(image))||image.length>1500000)
+    return res.status(400).json({ok:false,error:'ព័ត៌មាន Skill មិនត្រឹមត្រូវ ឬ File/Image ធំពេក'});
+  try{
+    const r=await pool.query(`INSERT INTO baicbm_store_skills(platform,title,description,price_minor,currency,image_data,file_name,file_content,created_by)
+      VALUES($1,$2,$3,$4,'KHR',$5,$6,$7,$8) RETURNING id,title,platform,price_minor`,
+      [platform,title,description,price,image,fileName,content,req.user.id]);
+    await writeActivity(req.user.id,'store.skill.created',null,{skill_id:r.rows[0].id,platform});
+    res.status(201).json({ok:true,item:r.rows[0]});
+  }catch(err){fail(res,err);}
+});
+app.post('/api/admin/store/skills/:id/keys',auth.requireAdmin,async(req,res)=>{
+  if(!requireDb(res))return;
+  const id=Number(req.params.id);
+  if(!Number.isInteger(id)||id<=0)return res.status(400).json({ok:false,error:'Invalid skill'});
+  const code=crypto.randomBytes(16).toString('hex').toUpperCase(), digest=crypto.createHash('sha256').update(code).digest('hex');
+  try{
+    const r=await pool.query('INSERT INTO baicbm_skill_keys(skill_id,key_hash,key_hint) SELECT id,$2,$3 FROM baicbm_store_skills WHERE id=$1 RETURNING id',[id,digest,code.slice(-6)]);
+    if(!r.rowCount)return res.status(404).json({ok:false,error:'Skill not found'});
+    await writeActivity(req.user.id,'store.skill_key.created',null,{skill_id:id});
+    res.status(201).json({ok:true,key:code});
+  }catch(err){fail(res,err);}
+});
+app.delete('/api/admin/store/skills/:id',auth.requireAdmin,async(req,res)=>{
+  if(!requireDb(res))return;
+  const id=Number(req.params.id);
+  if(!Number.isInteger(id)||id<=0)return res.status(400).json({ok:false,error:'Invalid skill'});
+  try{
+    const r=await pool.query('DELETE FROM baicbm_store_skills WHERE id=$1 RETURNING id',[id]);
+    if(!r.rowCount)return res.status(404).json({ok:false,error:'Skill not found'});
+    await writeActivity(req.user.id,'store.skill.deleted',null,{skill_id:id});
+    res.json({ok:true});
+  }catch(err){fail(res,err);}
 });
 
 // ==================== AI SERVER-SIDE PROXIES ====================
