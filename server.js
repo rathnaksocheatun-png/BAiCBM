@@ -5,6 +5,7 @@ const express = require('express');
 const path = require('path');
 const { Pool } = require('pg');
 const createAuth = require('./auth');
+const bakong = require('./services/bakong');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -113,6 +114,44 @@ async function initDatabase() {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
       CREATE INDEX IF NOT EXISTS baicbm_payments_status_created_idx ON baicbm_payments (status, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS baicbm_wallet_balances (
+        user_id INTEGER NOT NULL REFERENCES baicbm_users(id) ON DELETE CASCADE,
+        currency VARCHAR(3) NOT NULL CHECK (currency IN ('USD','KHR')),
+        balance_minor BIGINT NOT NULL DEFAULT 0 CHECK (balance_minor >= 0),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (user_id, currency)
+      );
+      CREATE TABLE IF NOT EXISTS baicbm_wallet_deposits (
+        id BIGSERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES baicbm_users(id) ON DELETE CASCADE,
+        amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
+        currency VARCHAR(3) NOT NULL CHECK (currency IN ('USD','KHR')),
+        qr_payload TEXT NOT NULL,
+        qr_md5 VARCHAR(32) NOT NULL UNIQUE,
+        status VARCHAR(20) NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending','paid','expired','failed','review')),
+        expires_at TIMESTAMPTZ NOT NULL,
+        transaction_hash VARCHAR(128),
+        from_account_id VARCHAR(120),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        paid_at TIMESTAMPTZ
+      );
+      CREATE INDEX IF NOT EXISTS baicbm_wallet_deposits_pending_idx
+        ON baicbm_wallet_deposits (status, expires_at);
+      CREATE TABLE IF NOT EXISTS baicbm_wallet_transactions (
+        id BIGSERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES baicbm_users(id) ON DELETE CASCADE,
+        type VARCHAR(20) NOT NULL CHECK (type IN ('deposit','debit','adjustment')),
+        amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
+        currency VARCHAR(3) NOT NULL CHECK (currency IN ('USD','KHR')),
+        reference_type VARCHAR(40) NOT NULL,
+        reference_id BIGINT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (reference_type, reference_id)
+      );
+      CREATE INDEX IF NOT EXISTS baicbm_wallet_transactions_user_idx
+        ON baicbm_wallet_transactions (user_id, created_at DESC);
       CREATE TABLE IF NOT EXISTS baicbm_activity_logs (
         id BIGSERIAL PRIMARY KEY,
         actor_user_id INTEGER,
@@ -408,6 +447,166 @@ app.delete('/api/users/:id', auth.requireAdmin, async (req, res) => {
   } catch (err) { fail(res, err); }
 });
 
+
+function walletAmountLabel(amountMinor, currency) {
+  const n = Number(amountMinor);
+  return currency === 'USD' ? (n / 100).toFixed(2) : String(n);
+}
+
+async function settleBakongDeposit(depositId, apiResult) {
+  if (!pool || !dbReady || !apiResult || Number(apiResult.responseCode) !== 0 || !apiResult.data) return false;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const locked = await client.query('SELECT * FROM baicbm_wallet_deposits WHERE id=$1 FOR UPDATE', [depositId]);
+    if (!locked.rowCount || locked.rows[0].status !== 'pending') {
+      await client.query('ROLLBACK');
+      return false;
+    }
+    const deposit = locked.rows[0];
+    if (new Date(deposit.expires_at).getTime() <= Date.now()) {
+      await client.query("UPDATE baicbm_wallet_deposits SET status='expired' WHERE id=$1 AND status='pending'", [depositId]);
+      await client.query('COMMIT');
+      return false;
+    }
+    const valid = bakong.validatePaidTransaction(apiResult, {
+      amountMinor: Number(deposit.amount_minor),
+      currency: deposit.currency
+    });
+    if (!valid) {
+      await client.query("UPDATE baicbm_wallet_deposits SET status='review' WHERE id=$1 AND status='pending'", [depositId]);
+      await client.query('COMMIT');
+      console.error('[BAKONG] Payment details mismatch; deposit moved to review:', depositId);
+      return false;
+    }
+    const data = apiResult.data;
+    const txHash = String(data.hash || data.Hash || '').trim();
+    const fromAccount = String(data.fromAccountId || data.FromAccountId || '').trim();
+    await client.query(
+      `INSERT INTO baicbm_wallet_balances (user_id,currency,balance_minor)
+       VALUES ($1,$2,$3)
+       ON CONFLICT (user_id,currency) DO UPDATE
+       SET balance_minor=baicbm_wallet_balances.balance_minor + EXCLUDED.balance_minor,
+           updated_at=NOW()`,
+      [deposit.user_id, deposit.currency, deposit.amount_minor]
+    );
+    await client.query(
+      `INSERT INTO baicbm_wallet_transactions
+       (user_id,type,amount_minor,currency,reference_type,reference_id)
+       VALUES ($1,'deposit',$2,$3,'bakong_deposit',$4)`,
+      [deposit.user_id, deposit.amount_minor, deposit.currency, deposit.id]
+    );
+    await client.query(
+      "UPDATE baicbm_wallet_deposits SET status='paid', transaction_hash=$1, from_account_id=$2, paid_at=NOW() WHERE id=$3",
+      [txHash, fromAccount || null, deposit.id]
+    );
+    await client.query('COMMIT');
+    return true;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function checkBakongDeposit(deposit) {
+  try {
+    const result = await bakong.checkTransactionByMD5(deposit.qr_md5);
+    if (Number(result?.responseCode) === 0 && result.data) {
+      return await settleBakongDeposit(deposit.id, result);
+    }
+    return false;
+  } catch (err) {
+    // Temporary network/API errors remain pending and will be retried.
+    console.error('[BAKONG] Verification attempt failed:', err.message);
+    return false;
+  }
+}
+
+async function pollBakongDeposits() {
+  if (!pool || !dbReady || !bakong.configReady()) return;
+  try {
+    await pool.query("UPDATE baicbm_wallet_deposits SET status='expired' WHERE status='pending' AND expires_at <= NOW()");
+    const pending = await pool.query(
+      "SELECT id,user_id,amount_minor,currency,qr_md5,expires_at FROM baicbm_wallet_deposits WHERE status='pending' AND expires_at > NOW() ORDER BY created_at ASC LIMIT 20"
+    );
+    for (const deposit of pending.rows) await checkBakongDeposit(deposit);
+  } catch (err) {
+    console.error('[BAKONG] Poller error:', err.message);
+  }
+}
+
+app.get('/wallet', (req, res) => res.sendFile(path.join(publicDir, 'wallet.html')));
+
+app.get('/api/wallet', async (req, res) => {
+  if (!requireDb(res)) return;
+  try {
+    const [balances, transactions] = await Promise.all([
+      pool.query('SELECT currency,balance_minor,updated_at FROM baicbm_wallet_balances WHERE user_id=$1 ORDER BY currency', [req.user.id]),
+      pool.query(
+        `SELECT id,type,amount_minor,currency,reference_type,reference_id,created_at
+         FROM baicbm_wallet_transactions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 30`,
+        [req.user.id]
+      )
+    ]);
+    res.json({ ok:true, balances:balances.rows, transactions:transactions.rows });
+  } catch (err) { fail(res, err); }
+});
+
+app.post('/api/wallet/deposits', async (req, res) => {
+  if (!requireDb(res)) return;
+  if (!bakong.configReady()) return res.status(503).json({ok:false,error:'Bakong មិនទាន់កំណត់រួចរាល់ទេ។ សូមទាក់ទង Admin។'});
+  const currency = String(req.body?.currency || '').trim().toUpperCase();
+  const amountMinor = Number(req.body?.amount_minor);
+  const minimum = currency === 'USD' ? 100 : 1000;
+  const maximum = currency === 'USD' ? 10000000 : 100000000;
+  if (!['USD','KHR'].includes(currency) || !Number.isSafeInteger(amountMinor) || amountMinor < minimum || amountMinor > maximum) {
+    return res.status(400).json({ok:false,error:'ចំនួនទឹកប្រាក់មិនត្រឹមត្រូវ។'});
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const billNumber = 'BC' + Date.now().toString(36).toUpperCase() + crypto.randomBytes(3).toString('hex').toUpperCase();
+    const qr = await bakong.generateDepositQR({amountMinor,currency,billNumber});
+    const created = await client.query(
+      `INSERT INTO baicbm_wallet_deposits
+       (user_id,amount_minor,currency,qr_payload,qr_md5,expires_at)
+       VALUES ($1,$2,$3,$4,$5,$6)
+       RETURNING id,amount_minor,currency,status,expires_at,created_at`,
+      [req.user.id,amountMinor,currency,qr.qr,qr.md5,qr.expiresAt]
+    );
+    await client.query('COMMIT');
+    res.status(201).json({ok:true,item:{...created.rows[0],amount_label:walletAmountLabel(amountMinor,currency),qr_image:qr.qrImage}});
+  } catch (err) {
+    await client.query('ROLLBACK').catch(()=>{});
+    console.error('[BAKONG] QR creation failed:',err.message);
+    res.status(502).json({ok:false,error:'មិនអាចបង្កើត KHQR បានទេ។ សូមសាកល្បងម្ដងទៀត។'});
+  } finally { client.release(); }
+});
+
+app.get('/api/wallet/deposits/:id', async (req, res) => {
+  if (!requireDb(res)) return;
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ok:false,error:'Invalid deposit id'});
+  try {
+    const found = await pool.query(
+      'SELECT id,user_id,amount_minor,currency,status,expires_at,created_at,paid_at FROM baicbm_wallet_deposits WHERE id=$1 AND user_id=$2',
+      [id,req.user.id]
+    );
+    if (!found.rowCount) return res.status(404).json({ok:false,error:'Deposit not found'});
+    const deposit = found.rows[0];
+    if (deposit.status === 'pending' && new Date(deposit.expires_at).getTime() > Date.now()) {
+      await checkBakongDeposit({...deposit,qr_md5:(await pool.query('SELECT qr_md5 FROM baicbm_wallet_deposits WHERE id=$1',[id])).rows[0].qr_md5});
+    }
+    const latest = await pool.query(
+      'SELECT id,amount_minor,currency,status,expires_at,created_at,paid_at FROM baicbm_wallet_deposits WHERE id=$1 AND user_id=$2',
+      [id,req.user.id]
+    );
+    res.json({ok:true,item:latest.rows[0]});
+  } catch (err) { fail(res,err); }
+});
+
 function fail(res, err) {
   console.error('[API]', err.message);
   res.status(500).json({ ok: false, error: 'Server error' });
@@ -683,4 +882,6 @@ app.get('*', (req, res) => {
 app.listen(PORT, '0.0.0.0', async () => {
   console.log(`[BAiCBM] Server listening on http://0.0.0.0:${PORT}`);
   await initDatabase();
+  const bakongPoller = setInterval(pollBakongDeposits, 5000);
+  bakongPoller.unref();
 });
