@@ -88,12 +88,16 @@ module.exports = function createAuth(getPool) {
   async function loadUser(req) {
     const s = readSession(req);
     if (!s) return null;
-    if (s.id === 0) return s.s === stampOf(ADMIN_PASSWORD) ? { id: 0, username: 'admin', admin: true } : null;
+    if (s.id === 0) return s.s === stampOf(ADMIN_PASSWORD) ? { id: 0, username: 'admin', role: 'admin', admin: true, moderator: false, staff: true } : null;
     const pool = getPool();
     if (!pool) return null;
-    const r = await pool.query('SELECT id, username, email, name, pass_hash FROM baicbm_users WHERE id = $1', [s.id]);
+    const r = await pool.query('SELECT id, username, email, name, pass_hash, role FROM baicbm_users WHERE id = $1', [s.id]);
     const u = r.rows[0];
-    return u && s.s === stampOf(u.pass_hash) ? { id: u.id, username: u.username, email: u.email || null, name: u.name || u.username, admin: false } : null;
+    return u && s.s === stampOf(u.pass_hash) ? {
+      id: u.id, username: u.username, email: u.email || null, name: u.name || u.username,
+      role: u.role || 'user', admin: u.role === 'admin', moderator: u.role === 'moderator',
+      staff: ['admin','moderator'].includes(u.role)
+    } : null;
   }
 
   async function login(req, res) {
@@ -149,6 +153,7 @@ module.exports = function createAuth(getPool) {
     hashPassword,
     limit,
     peek,
-    requireAdmin: (req, res, next) => req.user.admin ? next() : res.status(403).json({ ok: false, error: 'សម្រាប់ Admin ប៉ុណ្ណោះ' })
+    requireAdmin: (req, res, next) => req.user.admin ? next() : res.status(403).json({ ok: false, error: 'សម្រាប់ Admin ប៉ុណ្ណោះ' }),
+    requireStaff: (req, res, next) => req.user.staff ? next() : res.status(403).json({ ok: false, error: 'សម្រាប់ Admin ឬ Moderator ប៉ុណ្ណោះ' })
   };
 };

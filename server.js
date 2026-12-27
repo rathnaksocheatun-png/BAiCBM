@@ -91,6 +91,38 @@ async function initDatabase() {
       CREATE UNIQUE INDEX IF NOT EXISTS baicbm_users_email_lower_unique ON baicbm_users (lower(email)) WHERE email IS NOT NULL;
       ALTER TABLE baicbm_projects ADD COLUMN IF NOT EXISTS owner_id INTEGER;
       ALTER TABLE baicbm_skills ADD COLUMN IF NOT EXISTS owner_id INTEGER;
+      ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'user';
+      ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS membership_plan VARCHAR(40) NOT NULL DEFAULT 'free';
+      ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS membership_status VARCHAR(20) NOT NULL DEFAULT 'inactive';
+      ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS membership_expires_at TIMESTAMPTZ;
+      ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+      CREATE TABLE IF NOT EXISTS baicbm_payments (
+        id BIGSERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES baicbm_users(id) ON DELETE CASCADE,
+        plan VARCHAR(40) NOT NULL,
+        amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+        currency VARCHAR(8) NOT NULL DEFAULT 'USD',
+        payment_method VARCHAR(40) NOT NULL,
+        reference VARCHAR(120) NOT NULL,
+        proof_url TEXT,
+        period_days INTEGER NOT NULL CHECK (period_days BETWEEN 1 AND 730),
+        status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+        reviewed_by INTEGER,
+        reviewed_at TIMESTAMPTZ,
+        review_note TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS baicbm_payments_status_created_idx ON baicbm_payments (status, created_at DESC);
+      CREATE TABLE IF NOT EXISTS baicbm_activity_logs (
+        id BIGSERIAL PRIMARY KEY,
+        actor_user_id INTEGER,
+        action VARCHAR(80) NOT NULL,
+        target_user_id INTEGER,
+        details JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS baicbm_activity_created_idx ON baicbm_activity_logs (created_at DESC);
+
     `);
     dbReady = true;
     dbLastError = '';
@@ -174,25 +206,173 @@ app.get('/api/usage', (req, res) => res.json({
 app.get('/api/auth/me', (req, res) => res.json({ ok: true, user: req.user }));
 
 // Admin dashboard summary; all counts are computed from live PostgreSQL tables.
-app.get('/api/admin/overview', auth.requireAdmin, async (req, res) => {
+app.get('/api/admin/overview', auth.requireStaff, async (req, res) => {
   if (!requireDb(res)) return;
   try {
-    const [users, projects, skills] = await Promise.all([
+    const [users, projects, skills, pendingPayments] = await Promise.all([
       pool.query('SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL \'7 days\')::int AS new_week FROM baicbm_users'),
       pool.query('SELECT COUNT(*)::int AS total FROM baicbm_projects'),
-      pool.query('SELECT COUNT(*)::int AS total FROM baicbm_skills')
+      pool.query('SELECT COUNT(*)::int AS total FROM baicbm_skills'),
+      pool.query("SELECT COUNT(*)::int AS total FROM baicbm_payments WHERE status = 'pending'")
     ]);
-    res.json({ ok: true, stats: { users: users.rows[0], projects: projects.rows[0].total, skills: skills.rows[0].total } });
+    res.json({ ok: true, stats: { users: users.rows[0], projects: projects.rows[0].total, skills: skills.rows[0].total, pendingPayments: pendingPayments.rows[0].total } });
   } catch (err) { fail(res, err); }
 });
 
 // ==================== USER MANAGEMENT (admin only) ====================
-app.get('/api/users', auth.requireAdmin, async (req, res) => {
+app.get('/api/users', auth.requireStaff, async (req, res) => {
   if (!requireDb(res)) return;
   try {
-    const r = await pool.query('SELECT id, username, email, name, created_at FROM baicbm_users ORDER BY id');
-    res.json({ ok: true, items: r.rows });
+    const r = await pool.query('SELECT id, username, email, name, role, membership_plan, membership_status, membership_expires_at, created_at FROM baicbm_users ORDER BY id');
+    res.json({ ok: true, items: r.rows, canManage: Boolean(req.user.admin) });
   } catch (err) { fail(res, err); }
+});
+
+// ==================== ADMIN OPERATIONS: ROLES, MEMBERSHIP, PAYMENTS & AUDIT ====================
+async function writeActivity(actorId, action, targetUserId, details = {}) {
+  try {
+    await pool.query(
+      'INSERT INTO baicbm_activity_logs (actor_user_id, action, target_user_id, details) VALUES ($1, $2, $3, $4)',
+      [actorId || null, action, targetUserId || null, JSON.stringify(details)]
+    );
+  } catch (err) { console.error('[AUDIT]', err.message); }
+}
+
+app.patch('/api/users/:id/role', auth.requireAdmin, async (req, res) => {
+  if (!requireDb(res)) return;
+  const id = Number(req.params.id);
+  const role = String(req.body?.role || '').toLowerCase();
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ ok:false, error:'Invalid user id' });
+  if (!['user','moderator','admin'].includes(role)) return res.status(400).json({ ok:false, error:'Invalid role' });
+  try {
+    const result = await pool.query(
+      'UPDATE baicbm_users SET role = $1, updated_at = NOW() WHERE id = $2 RETURNING id, username, role',
+      [role, id]
+    );
+    if (!result.rowCount) return res.status(404).json({ ok:false, error:'User not found' });
+    await writeActivity(req.user.id, 'user.role.updated', id, { role });
+    res.json({ ok:true, item:result.rows[0] });
+  } catch (err) { fail(res, err); }
+});
+
+app.patch('/api/users/:id/membership', auth.requireAdmin, async (req, res) => {
+  if (!requireDb(res)) return;
+  const id = Number(req.params.id);
+  const plan = String(req.body?.plan || '').trim().toLowerCase();
+  const status = String(req.body?.status || '').trim().toLowerCase();
+  const days = Number(req.body?.period_days);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ ok:false, error:'Invalid user id' });
+  if (!/^[a-z0-9_-]{2,40}$/.test(plan) || !['active','inactive','suspended'].includes(status) || !Number.isInteger(days) || days < 1 || days > 730) {
+    return res.status(400).json({ ok:false, error:'Plan, status ឬរយៈពេលមិនត្រឹមត្រូវ' });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE baicbm_users
+       SET membership_plan = $1, membership_status = $2,
+           membership_expires_at = CASE WHEN $2 = 'active' THEN NOW() + ($3 * INTERVAL '1 day') ELSE NULL END,
+           updated_at = NOW()
+       WHERE id = $4
+       RETURNING id, membership_plan, membership_status, membership_expires_at`,
+      [plan, status, days, id]
+    );
+    if (!result.rowCount) return res.status(404).json({ ok:false, error:'User not found' });
+    await writeActivity(req.user.id, 'membership.manual.updated', id, { plan, status, period_days:days });
+    res.json({ ok:true, item:result.rows[0] });
+  } catch (err) { fail(res, err); }
+});
+
+app.post('/api/membership/payments', async (req, res) => {
+  if (!requireDb(res)) return;
+  const plan = String(req.body?.plan || '').trim().toLowerCase();
+  const amount = Number(req.body?.amount_minor);
+  const currency = String(req.body?.currency || 'USD').trim().toUpperCase();
+  const method = String(req.body?.payment_method || '').trim().toLowerCase();
+  const reference = String(req.body?.reference || '').trim().slice(0,120);
+  const proof = String(req.body?.proof_url || '').trim();
+  const days = Number(req.body?.period_days);
+  if (!/^[a-z0-9_-]{2,40}$/.test(plan) || !Number.isSafeInteger(amount) || amount < 1 || amount > 100000000 ||
+      !/^[A-Z]{3,8}$/.test(currency) || !/^[a-z0-9_-]{2,40}$/.test(method) ||
+      reference.length < 3 || !Number.isInteger(days) || days < 1 || days > 730 ||
+      (proof && !/^https:\/\//i.test(proof))) {
+    return res.status(400).json({ ok:false, error:'ព័ត៌មានការទូទាត់មិនត្រឹមត្រូវ' });
+  }
+  try {
+    const result = await pool.query(
+      'INSERT INTO baicbm_payments (user_id, plan, amount_minor, currency, payment_method, reference, proof_url, period_days) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,status,created_at',
+      [req.user.id, plan, amount, currency, method, reference, proof || null, days]
+    );
+    await writeActivity(req.user.id, 'payment.submitted', req.user.id, { payment_id:result.rows[0].id, plan, amount_minor:amount, currency });
+    res.status(201).json({ ok:true, item:result.rows[0] });
+  } catch (err) { fail(res, err); }
+});
+
+app.get('/api/admin/payments', auth.requireStaff, async (req, res) => {
+  if (!requireDb(res)) return;
+  try {
+    const result = await pool.query(
+      `SELECT p.id, p.user_id, u.name, u.email, p.plan, p.amount_minor, p.currency,
+              p.payment_method, p.reference, p.proof_url, p.period_days, p.status,
+              p.review_note, p.created_at, p.reviewed_at
+       FROM baicbm_payments p JOIN baicbm_users u ON u.id = p.user_id
+       ORDER BY CASE WHEN p.status = 'pending' THEN 0 ELSE 1 END, p.created_at DESC LIMIT 200`
+    );
+    res.json({ ok:true, items:result.rows });
+  } catch (err) { fail(res, err); }
+});
+
+app.patch('/api/admin/payments/:id', auth.requireStaff, async (req, res) => {
+  if (!requireDb(res)) return;
+  const id = Number(req.params.id);
+  const decision = String(req.body?.status || '').toLowerCase();
+  const note = String(req.body?.note || '').trim().slice(0,500);
+  if (!Number.isInteger(id) || id <= 0 || !['approved','rejected'].includes(decision)) {
+    return res.status(400).json({ ok:false, error:'Invalid payment decision' });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const payment = await client.query('SELECT * FROM baicbm_payments WHERE id = $1 FOR UPDATE', [id]);
+    if (!payment.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ok:false,error:'Payment not found'}); }
+    const p = payment.rows[0];
+    if (p.status !== 'pending') { await client.query('ROLLBACK'); return res.status(409).json({ok:false,error:'Payment has already been reviewed'}); }
+    await client.query(
+      'UPDATE baicbm_payments SET status=$1, reviewed_by=$2, reviewed_at=NOW(), review_note=$3 WHERE id=$4',
+      [decision, req.user.id, note, id]
+    );
+    if (decision === 'approved') {
+      await client.query(
+        `UPDATE baicbm_users SET membership_plan=$1, membership_status='active',
+         membership_expires_at=GREATEST(COALESCE(membership_expires_at,NOW()),NOW()) + ($2 * INTERVAL '1 day'),
+         updated_at=NOW() WHERE id=$3`,
+        [p.plan, p.period_days, p.user_id]
+      );
+    }
+    await client.query(
+      'INSERT INTO baicbm_activity_logs (actor_user_id, action, target_user_id, details) VALUES ($1,$2,$3,$4)',
+      [req.user.id, 'payment.'+decision, p.user_id, JSON.stringify({payment_id:id, note})]
+    );
+    await client.query('COMMIT');
+    res.json({ok:true,status:decision});
+  } catch (err) {
+    await client.query('ROLLBACK').catch(()=>{});
+    fail(res,err);
+  } finally { client.release(); }
+});
+
+app.get('/api/admin/activity', auth.requireStaff, async (req, res) => {
+  if (!requireDb(res)) return;
+  try {
+    const result = await pool.query(
+      `SELECT l.id, l.action, l.target_user_id, l.details, l.created_at,
+              COALESCE(a.email, a.username, 'System Admin') AS actor,
+              COALESCE(t.email, t.username, '—') AS target
+       FROM baicbm_activity_logs l
+       LEFT JOIN baicbm_users a ON a.id = l.actor_user_id
+       LEFT JOIN baicbm_users t ON t.id = l.target_user_id
+       ORDER BY l.created_at DESC LIMIT 150`
+    );
+    res.json({ok:true,items:result.rows});
+  } catch (err) { fail(res,err); }
 });
 
 app.post('/api/users', auth.requireAdmin, async (req, res) => {
@@ -220,7 +400,9 @@ app.delete('/api/users/:id', auth.requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ ok: false, error: 'Invalid user id' });
   try {
-    await pool.query('DELETE FROM baicbm_users WHERE id = $1', [id]);
+    const removed = await pool.query('DELETE FROM baicbm_users WHERE id = $1 RETURNING id', [id]);
+    if (!removed.rowCount) return res.status(404).json({ ok:false, error:'User not found' });
+    await writeActivity(req.user.id, 'user.deleted', id, {});
     res.json({ ok: true });
   } catch (err) { fail(res, err); }
 });

@@ -71,7 +71,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadUsage(); });
 
   api('/api/auth/me').then(({ user }) => {
-    if (!user.admin) return;
+    if (!user.staff) return;
     const usersCard = $('users-card');
     if (usersCard) usersCard.classList.remove('hidden');
     const bar = $('cloud-sync-bar');
