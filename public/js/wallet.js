@@ -31,13 +31,14 @@
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error(data.error || 'ពិនិត្យស្ថានភាពមិនបាន');
       const item = data.item;
-      $('qr-status').textContent = ({
-        paid: 'បានបង់ប្រាក់ជោគជ័យ! Wallet ត្រូវបានបញ្ចូលប្រាក់រួចរាល់។',
-        expired: 'KHQR ផុតកំណត់។ សូមបង្កើត QR ថ្មី។',
-        review: 'ប្រតិបត្តិការត្រូវការការត្រួតពិនិត្យបន្ថែម។ មិនទាន់បញ្ចូលប្រាក់ទេ។',
-        failed: 'ប្រតិបត្តិការបរាជ័យ។',
-        pending: 'កំពុងរង់ចាំការបញ្ជាក់ពី Bakong…'
-      })[item.status] || item.status;
+      $('qr-status').textContent = item.status === 'pending' && item.qr_expired
+        ? 'QR ផុតកំណត់ហើយ ប៉ុន្តែប្រព័ន្ធនៅតែពិនិត្យប្រតិបត្តិការដែលបានបង់រួចជាមួយ Bakong។ សូមកុំបង់ម្ដងទៀត។'
+        : ({
+          paid: 'បានបង់ប្រាក់ជោគជ័យ! Wallet ត្រូវបានបញ្ចូលប្រាក់រួចរាល់។',
+          review: 'ប្រតិបត្តិការត្រូវការការត្រួតពិនិត្យបន្ថែម។ មិនទាន់បញ្ចូលប្រាក់ទេ។',
+          failed: 'ប្រតិបត្តិការបរាជ័យ។',
+          pending: 'កំពុងរង់ចាំការបញ្ជាក់ពី Bakong…'
+        })[item.status] || item.status;
       if (item.status !== 'pending') {
         clearInterval(pollTimer); pollTimer = null;
         if (item.status === 'paid') await loadWallet();
