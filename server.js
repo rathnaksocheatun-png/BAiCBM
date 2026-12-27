@@ -578,7 +578,7 @@ app.post('/api/wallet/deposits', auth.limit('wallet-deposit', 5, 60 * 60 * 1000)
   if (!bakong.configReady()) return res.status(503).json({ok:false,error:'Bakong មិនទាន់កំណត់រួចរាល់ទេ។ សូមទាក់ទង Admin។'});
   const currency = String(req.body?.currency || '').trim().toUpperCase();
   const amountMinor = Number(req.body?.amount_minor);
-  const minimum = currency === 'USD' ? 100 : 1000;
+  const minimum = currency === 'USD' ? 1 : 100;
   const maximum = currency === 'USD' ? 10000000 : 100000000;
   if (!['USD','KHR'].includes(currency) || !Number.isSafeInteger(amountMinor) || amountMinor < minimum || amountMinor > maximum) {
     return res.status(400).json({ok:false,error:'ចំនួនទឹកប្រាក់មិនត្រឹមត្រូវ។'});
