@@ -490,8 +490,7 @@ async function settleBakongDeposit(depositId, apiResult) {
     // Bakong's verified transaction result remains authoritative after QR expiry.
     const valid = bakong.validatePaidTransaction(apiResult, {
       amountMinor: Number(deposit.amount_minor),
-      currency: deposit.currency,
-      md5: deposit.qr_md5
+      currency: deposit.currency
     });
     if (!valid) {
       await client.query("UPDATE baicbm_wallet_deposits SET status='review' WHERE id=$1 AND status='pending'", [depositId]);
