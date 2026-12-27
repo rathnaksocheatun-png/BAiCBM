@@ -224,7 +224,7 @@ app.get('/api/users', auth.requireStaff, async (req, res) => {
   if (!requireDb(res)) return;
   try {
     const r = await pool.query('SELECT id, username, email, name, role, membership_plan, membership_status, membership_expires_at, created_at FROM baicbm_users ORDER BY id');
-    res.json({ ok: true, items: r.rows });
+    res.json({ ok: true, items: r.rows, canManage: Boolean(req.user.admin) });
   } catch (err) { fail(res, err); }
 });
 
@@ -400,7 +400,9 @@ app.delete('/api/users/:id', auth.requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ ok: false, error: 'Invalid user id' });
   try {
-    await pool.query('DELETE FROM baicbm_users WHERE id = $1', [id]);
+    const removed = await pool.query('DELETE FROM baicbm_users WHERE id = $1 RETURNING id', [id]);
+    if (!removed.rowCount) return res.status(404).json({ ok:false, error:'User not found' });
+    await writeActivity(req.user.id, 'user.deleted', id, {});
     res.json({ ok: true });
   } catch (err) { fail(res, err); }
 });
