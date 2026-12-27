@@ -90,45 +90,59 @@ module.exports = function createAuth(getPool) {
     if (s.id === 0) return s.s === stampOf(ADMIN_PASSWORD) ? { id: 0, username: 'admin', admin: true } : null;
     const pool = getPool();
     if (!pool) return null;
-    const r = await pool.query('SELECT id, username, pass_hash FROM baicbm_users WHERE id = $1', [s.id]);
+    const r = await pool.query('SELECT id, username, email, name, pass_hash FROM baicbm_users WHERE id = $1', [s.id]);
     const u = r.rows[0];
-    return u && s.s === stampOf(u.pass_hash) ? { id: u.id, username: u.username, admin: false } : null;
+    return u && s.s === stampOf(u.pass_hash) ? { id: u.id, username: u.username, email: u.email || null, name: u.name || u.username, admin: false } : null;
   }
 
   async function login(req, res) {
-    const username = String(req.body?.username || '').trim().toLowerCase().slice(0, 40);
+    const identifier = String(req.body?.email || req.body?.identifier || req.body?.username || '').trim().toLowerCase().slice(0, 254);
     const password = String(req.body?.password || '').slice(0, 200);
     const WINDOW = 15 * 60 * 1000;
-    const wait = hit(`login-ip:${req.ip}`, 10, WINDOW) || hit(`login-user:${req.ip}:${username}`, 5, WINDOW);
+    const wait = hit(`login-ip:${req.ip}`, 10, WINDOW) || hit(`login-user:${req.ip}:${identifier}`, 5, WINDOW);
     if (wait) {
       res.setHeader('Retry-After', String(wait));
       return res.status(429).json({ ok: false, error: `ព្យាយាមច្រើនពេក សូមរង់ចាំ ${Math.ceil(wait / 60)} នាទី` });
     }
     try {
-      if (username === 'admin') {
-        if (safeEqual(password, ADMIN_PASSWORD)) {
-          issue(req, res, { id: 0 }, ADMIN_PASSWORD);
-          return res.json({ ok: true });
-        }
-      } else if (getPool()) {
-        const r = await getPool().query('SELECT id, pass_hash FROM baicbm_users WHERE username = $1', [username]);
-        const u = r.rows[0];
-        // Hash even for unknown names so response time does not reveal which names exist.
-        const good = await checkPassword(password, u ? u.pass_hash : '00:00');
-        if (u && good) {
-          issue(req, res, u, u.pass_hash);
-          return res.json({ ok: true });
-        }
+      if (identifier === 'admin' && safeEqual(password, ADMIN_PASSWORD)) {
+        issue(req, res, { id: 0 }, ADMIN_PASSWORD);
+        return res.json({ ok: true });
       }
-      res.status(401).json({ ok: false, error: 'ឈ្មោះអ្នកប្រើ ឬពាក្យសម្ងាត់មិនត្រឹមត្រូវ' });
+      if (!getPool()) return res.status(503).json({ ok: false, error: 'ប្រព័ន្ធទិន្នន័យមិនទាន់រួចរាល់ សូមសាកល្បងម្ដងទៀត' });
+      const r = await getPool().query(
+        'SELECT id, username, pass_hash FROM baicbm_users WHERE lower(email) = $1 OR username = $1 LIMIT 1',
+        [identifier]
+      );
+      const u = r.rows[0];
+      const good = await checkPassword(password, u ? u.pass_hash : '00:00');
+      if (u && good) {
+        issue(req, res, u, u.pass_hash);
+        return res.json({ ok: true });
+      }
+      return res.status(401).json({ ok: false, error: 'អ៊ីមែល ឬពាក្យសម្ងាត់មិនត្រឹមត្រូវ' });
     } catch (err) {
       console.error('[AUTH]', err.message);
-      res.status(500).json({ ok: false, error: 'មិនអាចចូលបានទេ សូមព្យាយាមម្តងទៀត' });
+      return res.status(500).json({ ok: false, error: 'មិនអាចចូលបានទេ សូមព្យាយាមម្ដងទៀត' });
     }
+  }
+
+  async function register(req, res, { email, name, password }) {
+    const pool = getPool();
+    if (!pool) return { ok: false, status: 503, error: 'ប្រព័ន្ធទិន្នន័យមិនទាន់រួចរាល់' };
+    const username = 'u_' + crypto.randomBytes(8).toString('hex');
+    const passHash = await hashPassword(password);
+    const result = await pool.query(
+      'INSERT INTO baicbm_users (username, email, name, pass_hash) VALUES ($1, $2, $3, $4) RETURNING id, username, pass_hash',
+      [username, email, name, passHash]
+    );
+    issue(req, res, result.rows[0], passHash);
+    return { ok: true };
   }
 
   return {
     login,
+    register,
     logout: (req, res) => { setCookie(req, res, '', 0); res.json({ ok: true }); },
     loadUser,
     hashPassword,
