@@ -1,6 +1,6 @@
 'use strict';
 const $ = id => document.getElementById(id);
-let users = [], payments = [], activities = [];
+let users = [], payments = [], activities = [], canManage = false;
 async function api(url, options={}) {
   const response = await fetch(url, { credentials:'same-origin', ...options, headers:{'Content-Type':'application/json', ...(options.headers||{})} });
   const data = await response.json().catch(()=>({}));
@@ -17,7 +17,7 @@ function renderUsers(){
  const rows=users.filter(u=>[u.id,u.name,u.email,u.username].some(v=>String(v??'').toLowerCase().includes(q)));
  $('users-body').innerHTML=rows.length?rows.map(u=>'<tr>'+
   '<td><strong>'+esc(u.name||u.username)+'</strong><br><small>'+esc(u.email||u.username)+' · #'+esc(u.id)+'</small></td>'+
-  '<td><select class="search role-select" data-role="'+esc(u.id)+'" '+(u.id===0?'disabled':'')+'><option value="user" '+(u.role==='user'?'selected':'')+'>User</option><option value="moderator" '+(u.role==='moderator'?'selected':'')+'>Moderator</option><option value="admin" '+(u.role==='admin'?'selected':'')+'>Admin</option></select></td>'+
+  '<td>'+(canManage?'<select class="search role-select" data-role="'+esc(u.id)+'" '+(u.id===0?'disabled':'')+'><option value="user" '+(u.role==='user'?'selected':'')+'>User</option><option value="moderator" '+(u.role==='moderator'?'selected':'')+'>Moderator</option><option value="admin" '+(u.role==='admin'?'selected':'')+'>Admin</option></select></td>'+
   '<td><span class="pill">'+esc(u.membership_plan||'free')+' · '+esc(u.membership_status||'inactive')+'</span></td>'+
   '<td><small>'+esc(date(u.membership_expires_at))+'</small></td>'+
   '<td><button class="btn small" data-save-role="'+esc(u.id)+'" '+(u.id===0?'disabled':'')+'>រក្សាទុក Role</button> <button class="btn small" data-membership="'+esc(u.id)+'" '+(u.id===0?'disabled':'')+'>Membership</button></td></tr>').join(''):'<tr><td colspan="5" class="empty">រកមិនឃើញគណនី</td></tr>';
@@ -41,7 +41,7 @@ async function load(){
   $('projects-total').textContent=overview.stats.projects.toLocaleString();
   $('skills-total').textContent=overview.stats.skills.toLocaleString();
   $('payments-pending').textContent=overview.stats.pendingPayments.toLocaleString();
-  users=list.items||[];payments=pay.items||[];activities=logs.items||[];
+  users=list.items||[];canManage=Boolean(list.canManage);payments=pay.items||[];activities=logs.items||[];
   renderUsers();renderPayments();renderActivity();$('notice').textContent='ទិន្នន័យបានធ្វើបច្ចុប្បន្នភាព';
  }catch(e){$('notice').textContent=e.message;$('notice').className='error';}
 }
