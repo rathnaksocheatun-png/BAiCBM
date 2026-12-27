@@ -66,8 +66,12 @@ async function checkTransactionByMD5(md5) {
     signal: AbortSignal.timeout(8000)
   });
   if (!response.ok) {
-    const err = new Error('Bakong API returned HTTP ' + response.status);
+    let detail = '';
+    try { detail = (await response.text()).replace(/\\s+/g, ' ').slice(0, 240); } catch (_) {}
+    const err = new Error('Bakong API returned HTTP ' + response.status + (detail ? ': ' + detail : ''));
     err.status = response.status;
+    const retryAfter = Number(response.headers.get('retry-after'));
+    if (Number.isFinite(retryAfter) && retryAfter > 0) err.retryAfterMs = Math.min(retryAfter * 1000, 300000);
     throw err;
   }
   return response.json();
@@ -79,8 +83,9 @@ function validatePaidTransaction(apiResult, expected) {
   const toAccount = String(data.toAccountId || data.ToAccountId || '').trim().toLowerCase();
   const currency = String(data.currency || data.Currency || '').trim().toUpperCase();
   const paidMinor = toMinor(data.amount ?? data.Amount, currency);
-  const hash = String(data.hash || data.Hash || '').trim();
+  const hash = String(data.hash || data.Hash || '').trim().toLowerCase();
   if (!hash || !toAccount || toAccount !== ACCOUNT_ID.toLowerCase()) return false;
+  if (expected.md5 && hash !== String(expected.md5).trim().toLowerCase()) return false;
   if (currency !== expected.currency || paidMinor !== Number(expected.amountMinor)) return false;
   return true;
 }
