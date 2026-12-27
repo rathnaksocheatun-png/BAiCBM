@@ -158,6 +158,9 @@ async function initDatabase() {
       );
       CREATE INDEX IF NOT EXISTS baicbm_wallet_deposits_pending_idx
         ON baicbm_wallet_deposits (status, expires_at);
+      -- A single Bakong transaction must never fund more than one deposit.
+      CREATE UNIQUE INDEX IF NOT EXISTS baicbm_wallet_deposits_tx_hash_unique
+        ON baicbm_wallet_deposits (transaction_hash) WHERE transaction_hash IS NOT NULL;
       CREATE TABLE IF NOT EXISTS baicbm_wallet_transactions (
         id BIGSERIAL PRIMARY KEY,
         user_id INTEGER NOT NULL REFERENCES baicbm_users(id) ON DELETE CASCADE,
@@ -483,14 +486,12 @@ async function settleBakongDeposit(depositId, apiResult) {
       return false;
     }
     const deposit = locked.rows[0];
-    if (new Date(deposit.expires_at).getTime() <= Date.now()) {
-      await client.query("UPDATE baicbm_wallet_deposits SET status='expired' WHERE id=$1 AND status='pending'", [depositId]);
-      await client.query('COMMIT');
-      return false;
-    }
+    // QR expiry stops new payments; it must not discard a payment already made.
+    // Bakong's verified transaction result remains authoritative after QR expiry.
     const valid = bakong.validatePaidTransaction(apiResult, {
       amountMinor: Number(deposit.amount_minor),
-      currency: deposit.currency
+      currency: deposit.currency,
+      md5: deposit.qr_md5
     });
     if (!valid) {
       await client.query("UPDATE baicbm_wallet_deposits SET status='review' WHERE id=$1 AND status='pending'", [depositId]);
@@ -499,7 +500,7 @@ async function settleBakongDeposit(depositId, apiResult) {
       return false;
     }
     const data = apiResult.data;
-    const txHash = String(data.hash || data.Hash || '').trim();
+    const txHash = String(data.hash || data.Hash || '').trim().toLowerCase();
     const fromAccount = String(data.fromAccountId || data.FromAccountId || '').trim();
     await client.query(
       `INSERT INTO baicbm_wallet_balances (user_id,currency,balance_minor)
@@ -523,36 +524,60 @@ async function settleBakongDeposit(depositId, apiResult) {
     return true;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
+    // A transaction hash already attached to another deposit is a duplicate payment,
+    // not a reason to credit again. Hold this deposit for manual review.
+    if (err.code === '23505') {
+      await pool.query(
+        "UPDATE baicbm_wallet_deposits SET status='review' WHERE id=$1 AND status='pending'",
+        [depositId]
+      ).catch(() => {});
+      console.error('[BAKONG] Duplicate transaction detected; deposit moved to review:', depositId);
+      return false;
+    }
     throw err;
   } finally {
     client.release();
   }
 }
 
+const bakongRetryState = new Map();
+let bakongPollInProgress = false;
+
 async function checkBakongDeposit(deposit) {
+  const key = String(deposit.id);
+  const retry = bakongRetryState.get(key);
+  if (retry && retry.nextAt > Date.now()) return false;
   try {
     const result = await bakong.checkTransactionByMD5(deposit.qr_md5);
+    bakongRetryState.delete(key);
     if (Number(result?.responseCode) === 0 && result.data) {
       return await settleBakongDeposit(deposit.id, result);
     }
     return false;
   } catch (err) {
-    // Temporary network/API errors remain pending and will be retried.
-    console.error('[BAKONG] Verification attempt failed:', err.message);
+    // Back off transient gateway/network failures instead of hammering Bakong.
+    const attempts = (retry?.attempts || 0) + 1;
+    const delayMs = Math.min(120000, 10000 * (2 ** Math.min(attempts - 1, 4)));
+    bakongRetryState.set(key, { attempts, nextAt: Date.now() + delayMs });
+    console.error('[BAKONG] Verification attempt failed; retry scheduled in ' + Math.round(delayMs / 1000) + 's:', err.message);
     return false;
   }
 }
 
 async function pollBakongDeposits() {
-  if (!pool || !dbReady || !bakong.configReady()) return;
+  if (!pool || !dbReady || !bakong.configReady() || bakongPollInProgress) return;
+  bakongPollInProgress = true;
   try {
-    await pool.query("UPDATE baicbm_wallet_deposits SET status='expired' WHERE status='pending' AND expires_at <= NOW()");
+    // Keep checking even after the QR display expiry. A payment made before expiry
+    // may only become visible to the verification API later.
     const pending = await pool.query(
-      "SELECT id,user_id,amount_minor,currency,qr_md5,expires_at FROM baicbm_wallet_deposits WHERE status='pending' AND expires_at > NOW() ORDER BY created_at ASC LIMIT 10"
+      "SELECT id,user_id,amount_minor,currency,qr_md5,expires_at FROM baicbm_wallet_deposits WHERE status='pending' ORDER BY created_at ASC LIMIT 20"
     );
     for (const deposit of pending.rows) await checkBakongDeposit(deposit);
   } catch (err) {
     console.error('[BAKONG] Poller error:', err.message);
+  } finally {
+    bakongPollInProgress = false;
   }
 }
 
@@ -614,15 +639,13 @@ app.get('/api/wallet/deposits/:id', async (req, res) => {
       [id,req.user.id]
     );
     if (!found.rowCount) return res.status(404).json({ok:false,error:'Deposit not found'});
-    const deposit = found.rows[0];
-    if (deposit.status === 'pending' && new Date(deposit.expires_at).getTime() <= Date.now()) {
-      await pool.query("UPDATE baicbm_wallet_deposits SET status='expired' WHERE id=$1 AND user_id=$2 AND status='pending'", [id,req.user.id]);
-    }
     const latest = await pool.query(
       'SELECT id,amount_minor,currency,status,expires_at,created_at,paid_at FROM baicbm_wallet_deposits WHERE id=$1 AND user_id=$2',
       [id,req.user.id]
     );
-    res.json({ok:true,item:latest.rows[0]});
+    const item = latest.rows[0];
+    // Report QR expiry separately from payment status so verification can continue.
+    res.json({ok:true,item:{...item,qr_expired:new Date(item.expires_at).getTime() <= Date.now()}});
   } catch (err) { fail(res,err); }
 });
 
@@ -969,6 +992,6 @@ app.get('*', (req, res) => {
 app.listen(PORT, '0.0.0.0', async () => {
   console.log(`[BAiCBM] Server listening on http://0.0.0.0:${PORT}`);
   await initDatabase();
-  const bakongPoller = setInterval(pollBakongDeposits, 5000);
+  const bakongPoller = setInterval(pollBakongDeposits, 15000);
   bakongPoller.unref();
 });
