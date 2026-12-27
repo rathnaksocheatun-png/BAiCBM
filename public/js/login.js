@@ -3,8 +3,8 @@
   const $ = id => document.getElementById(id);
   let mode = 'login';
   const copy = {
-    login: { subtitle: 'សូមចូលគណនីដើម្បីបន្ត', button: 'ចូលគណនី', google: 'បន្តជាមួយ Google', auto: 'current-password' },
-    register: { subtitle: 'បង្កើតគណនី BAiCBM ថ្មី', button: 'បង្កើតគណនី', google: 'ចុះឈ្មោះជាមួយ Google', auto: 'new-password' }
+    login: { subtitle: 'សូមចូលគណនីដើម្បីបន្ត', button: 'ចូលគណនី', auto: 'current-password' },
+    register: { subtitle: 'បង្កើតគណនី BAiCBM ថ្មី', button: 'បង្កើតគណនី', auto: 'new-password' }
   };
   function setMode(next) {
     mode = next;
@@ -14,20 +14,12 @@
     $('name-wrap').classList.toggle('hidden', !isRegister);
     $('subtitle').textContent = copy[mode].subtitle;
     $('submit-btn').textContent = copy[mode].button;
-    $('google-label').textContent = copy[mode].google;
     $('password').setAttribute('autocomplete', copy[mode].auto);
     $('password').value = '';
     $('auth-error').textContent = '';
   }
   $('mode-login').addEventListener('click', () => setMode('login'));
   $('mode-register').addEventListener('click', () => setMode('register'));
-  const params = new URLSearchParams(location.search);
-  const errors = {
-    google_state: 'ការផ្ទៀងផ្ទាត់ Google មិនត្រឹមត្រូវ សូមព្យាយាមម្ដងទៀត។',
-    google_denied: 'អ្នកបានបោះបង់ការចូលតាម Google។',
-    google_failed: 'មិនអាចចូលតាម Google បានទេ សូមពិនិត្យការកំណត់ OAuth។'
-  };
-  if (errors[params.get('error')]) $('auth-error').textContent = errors[params.get('error')];
   $('auth-form').addEventListener('submit', async event => {
     event.preventDefault();
     const btn = $('submit-btn');
