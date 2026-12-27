@@ -481,7 +481,7 @@ async function settleBakongDeposit(depositId, apiResult) {
   try {
     await client.query('BEGIN');
     const locked = await client.query('SELECT * FROM baicbm_wallet_deposits WHERE id=$1 FOR UPDATE', [depositId]);
-    if (!locked.rowCount || locked.rows[0].status !== 'pending') {
+    if (!locked.rowCount || !['pending','expired'].includes(locked.rows[0].status)) {
       await client.query('ROLLBACK');
       return false;
     }
@@ -493,7 +493,7 @@ async function settleBakongDeposit(depositId, apiResult) {
       currency: deposit.currency
     });
     if (!valid) {
-      await client.query("UPDATE baicbm_wallet_deposits SET status='review' WHERE id=$1 AND status='pending'", [depositId]);
+      await client.query("UPDATE baicbm_wallet_deposits SET status='review' WHERE id=$1 AND status IN ('pending','expired')", [depositId]);
       await client.query('COMMIT');
       console.error('[BAKONG] Payment details mismatch; deposit moved to review:', depositId);
       return false;
@@ -527,7 +527,7 @@ async function settleBakongDeposit(depositId, apiResult) {
     // not a reason to credit again. Hold this deposit for manual review.
     if (err.code === '23505') {
       await pool.query(
-        "UPDATE baicbm_wallet_deposits SET status='review' WHERE id=$1 AND status='pending'",
+        "UPDATE baicbm_wallet_deposits SET status='review' WHERE id=$1 AND status IN ('pending','expired')",
         [depositId]
       ).catch(() => {});
       console.error('[BAKONG] Duplicate transaction detected; deposit moved to review:', depositId);
@@ -570,7 +570,7 @@ async function pollBakongDeposits() {
     // Keep checking even after the QR display expiry. A payment made before expiry
     // may only become visible to the verification API later.
     const pending = await pool.query(
-      "SELECT id,user_id,amount_minor,currency,qr_md5,expires_at FROM baicbm_wallet_deposits WHERE status='pending' ORDER BY created_at ASC LIMIT 20"
+      "SELECT id,user_id,amount_minor,currency,qr_md5,expires_at FROM baicbm_wallet_deposits WHERE status='pending' OR (status='expired' AND created_at >= NOW() - INTERVAL '24 hours') ORDER BY created_at ASC LIMIT 20"
     );
     for (const deposit of pending.rows) await checkBakongDeposit(deposit);
   } catch (err) {
@@ -644,7 +644,7 @@ app.get('/api/wallet/deposits/:id', async (req, res) => {
     );
     const item = latest.rows[0];
     // Report QR expiry separately from payment status so verification can continue.
-    res.json({ok:true,item:{...item,qr_expired:new Date(item.expires_at).getTime() <= Date.now()}});
+    res.json({ok:true,item:{...item,qr_expired:new Date(item.expires_at).getTime() <= Date.now(),verification_pending:item.status === 'pending' || (item.status === 'expired' && new Date(item.created_at).getTime() >= Date.now() - 24 * 60 * 60 * 1000)}});
   } catch (err) { fail(res,err); }
 });
 
