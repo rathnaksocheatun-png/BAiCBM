@@ -72,7 +72,20 @@
 
   api('/api/auth/me').then(({ user }) => {
     if (!user.admin) return;
-    $('users-card').classList.remove('hidden');
+    const usersCard = $('users-card');
+    if (usersCard) usersCard.classList.remove('hidden');
+    const bar = $('cloud-sync-bar');
+    if (bar && !document.getElementById('admin-dashboard-link')) {
+      const link = document.createElement('a');
+      link.id = 'admin-dashboard-link';
+      link.href = '/admin';
+      link.className = 'btn';
+      link.textContent = 'គ្រប់គ្រង Admin';
+      bar.insertBefore(link, $('btn-logout'));
+    }
     return loadUsers();
-  }).catch(e => { $('user-list').textContent = e.message; });
+  }).catch(e => {
+    const list = $('user-list');
+    if (list) list.textContent = e.message;
+  });
 })();
