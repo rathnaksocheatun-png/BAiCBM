@@ -1105,42 +1105,86 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
       document.getElementById('btn-play-toggle').addEventListener('click', togglePlay);
       document.getElementById('btn-record-export').addEventListener('click', exportWebmVideo);
 
-      // Skill Builders
-      const cToolNames = MCP_TOOLS.map(t => t.name);
-      renderToggleChips('c-mcp-tools', cToolNames, state.claudeTools, 'bg-amber-500/20 border-amber-500/40 text-amber-200', updateClaudeSkill);
-      renderToggleChips('g-scripts', GEMINI_SCRIPTS, state.geminiScripts, 'bg-cyan-500/20 border-cyan-500/40 text-cyan-200', updateGeminiSkill);
 
-      ['c-name', 'c-desc', 'c-lang', 'c-format', 'c-rules'].forEach(id => {
-        document.getElementById(id).addEventListener('input', updateClaudeSkill);
+      // Skill Marketplace: publish listings and buy with the authenticated Wallet.
+      async function loadMarketplace(platform) {
+        const target=document.getElementById('market-list-'+platform);
+        if(!target) return;
+        target.innerHTML='<div class="card hint">កំពុងទាញយក Skill...</div>';
+        try {
+          const response=await fetch('/api/marketplace/skills?platform='+encodeURIComponent(platform),{headers:{Accept:'application/json'}});
+          const data=await response.json();
+          if(!response.ok||!data.ok) throw new Error(data.error||'មិនអាចទាញយក Skill បានទេ។');
+          if(!data.items.length){target.innerHTML='<div class="card hint" style="grid-column:1/-1">មិនទាន់មាន Skill ដាក់លក់ទេ។ អ្នកអាចដាក់ Skill ដំបូងនៅផ្នែកខាងឆ្វេង។</div>';return;}
+          target.innerHTML=data.items.map(item=>{
+            const price=item.currency==='USD'?'$'+(Number(item.price_minor)/100).toFixed(2):Number(item.price_minor).toLocaleString()+'៛';
+            const cover=item.image_url
+              ?'<img class="market-cover" src="'+escapeHtml(item.image_url)+'" alt="'+escapeHtml(item.title)+'" loading="lazy">'
+              :'<div class="market-cover" role="img" aria-label="Skill cover" style="display:grid;place-items:center;color:white;font-size:25px;font-weight:800">'+(platform==='claude'?'C':'G')+'</div>';
+            const action=item.is_owner||item.purchased
+              ?'<button class="btn btn-primary" type="button" data-market-content="'+item.id+'">'+(item.is_owner?'មើល Skill របស់ខ្ញុំ':'បើក Skill ដែលបានទិញ')+'</button>'
+              :'<button class="btn btn-primary" type="button" data-market-buy="'+item.id+'">ទិញ Skill · '+price+'</button>';
+            return '<article class="market-card">'+cover+'<div class="market-body"><div class="market-title">'+escapeHtml(item.title)+'</div><p class="market-desc">'+escapeHtml(item.description||'គ្មានការពិពណ៌នា')+'</p><div class="market-meta">ដោយ '+escapeHtml(item.seller_name||'BAiCBM Seller')+'</div><div class="market-price">'+price+'</div>'+action+'<pre class="market-content hidden" id="market-content-'+item.id+'"></pre></div></article>';
+          }).join('');
+        } catch(error) {
+          target.innerHTML='<div class="card hint" style="grid-column:1/-1">'+escapeHtml(error.message)+'</div>';
+        }
+      }
+      ['claude','gemini'].forEach(platform=>{
+        const form=document.getElementById('market-form-'+platform);
+        if(form) form.addEventListener('submit',async event=>{
+          event.preventDefault();
+          const button=form.querySelector('button[type="submit"]');
+          const status=document.getElementById('market-status-'+platform);
+          const fd=new FormData(form);
+          const price=Number(fd.get('price'));
+          const currency=String(fd.get('currency'));
+          const priceMinor=Math.round(price*(currency==='USD'?100:1));
+          button.disabled=true; status.textContent='កំពុងដាក់លក់...';
+          try {
+            const response=await fetch('/api/marketplace/skills',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({platform,title:fd.get('title'),description:fd.get('description'),image_url:fd.get('image_url'),price_minor:priceMinor,currency,content:fd.get('content')})});
+            const data=await response.json();
+            if(!response.ok||!data.ok) throw new Error(data.error||'មិនអាចដាក់លក់បានទេ។');
+            form.reset(); status.textContent='បានដាក់លក់ Skill ជោគជ័យ!'; showToast('បានបន្ថែម Skill ទៅ Marketplace','ok'); await loadMarketplace(platform);
+          } catch(error) {status.textContent=error.message;showToast(error.message,'warn');}
+          finally {button.disabled=false;}
+        });
+        const refresh=document.querySelector('[data-market-refresh="'+platform+'"]');
+        if(refresh) refresh.addEventListener('click',()=>loadMarketplace(platform));
       });
-      ['g-name', 'g-desc', 'g-lang', 'g-output-type', 'g-steps'].forEach(id => {
-        document.getElementById(id).addEventListener('input', updateGeminiSkill);
+      document.addEventListener('click',async event=>{
+        const buy=event.target.closest('[data-market-buy]');
+        if(buy){
+          const id=buy.dataset.marketBuy;
+          if(!confirm('បញ្ជាក់ការទិញ Skill នេះ? ប្រាក់នឹងត្រូវកាត់ពី Wallet របស់អ្នក។')) return;
+          buy.disabled=true;
+          try{
+            const response=await fetch('/api/marketplace/skills/'+id+'/purchase',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+            const data=await response.json();
+            if(!response.ok||!data.ok) throw new Error(data.error||'ការទិញបរាជ័យ។');
+            showToast(data.already_purchased?'អ្នកបានទិញ Skill នេះរួចហើយ។':'ទិញ Skill ជោគជ័យ!','ok');
+            const panel=buy.closest('.tab-panel'); const platform=panel?.id.replace('panel-skill-',''); if(platform) await loadMarketplace(platform);
+          }catch(error){showToast(error.message,'warn');buy.disabled=false;}
+        }
+        const view=event.target.closest('[data-market-content]');
+        if(view){
+          const id=view.dataset.marketContent, box=document.getElementById('market-content-'+id);
+          if(!box) return;
+          if(!box.dataset.loaded){
+            view.disabled=true;
+            try{
+              const response=await fetch('/api/marketplace/skills/'+id+'/content');
+              const data=await response.json();
+              if(!response.ok||!data.ok) throw new Error(data.error||'មិនអាចបើក Skill បានទេ។');
+              box.textContent=data.item.content; box.dataset.loaded='1';
+            }catch(error){box.textContent=error.message;}
+            finally{view.disabled=false;}
+          }
+          box.classList.toggle('hidden');
+        }
       });
-
-      document.getElementById('btn-c-copy').addEventListener('click', () => copyText(document.getElementById('c-output').textContent, 'Claude SKILL.md copied!'));
-      document.getElementById('btn-c-dl').addEventListener('click', () => downloadFile('SKILL.md', document.getElementById('c-output').textContent, 'text/markdown;charset=utf-8'));
-      document.getElementById('btn-g-copy').addEventListener('click', () => copyText(document.getElementById('g-output').textContent, 'Gemini SKILL.md copied!'));
-      document.getElementById('btn-g-dl').addEventListener('click', () => downloadFile('SKILL.md', document.getElementById('g-output').textContent, 'text/markdown;charset=utf-8'));
-
-      // Convert Claude <-> Gemini
-      document.getElementById('btn-c2g').addEventListener('click', () => {
-        document.getElementById('g-name').value = document.getElementById('c-name').value;
-        document.getElementById('g-desc').value = document.getElementById('c-desc').value;
-        document.getElementById('g-lang').value = document.getElementById('c-lang').value;
-        document.getElementById('g-steps').value = document.getElementById('c-rules').value;
-        updateGeminiSkill();
-        switchTab('skill-gemini');
-        showToast('Converted Claude → Gemini!', 'ok');
-      });
-      document.getElementById('btn-g2c').addEventListener('click', () => {
-        document.getElementById('c-name').value = document.getElementById('g-name').value;
-        document.getElementById('c-desc').value = document.getElementById('g-desc').value;
-        document.getElementById('c-lang').value = document.getElementById('g-lang').value;
-        document.getElementById('c-rules').value = document.getElementById('g-steps').value;
-        updateClaudeSkill();
-        switchTab('skill-claude');
-        showToast('Converted Gemini → Claude!', 'ok');
-      });
+      loadMarketplace('claude');
+      loadMarketplace('gemini');
 
       // MCP Hub
       document.getElementById('btn-copy-mcp-url').addEventListener('click', () => copyText('https://mcp.kiritts.com/mcp', 'MCP URL copied!'));
