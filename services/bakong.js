@@ -2,7 +2,6 @@
 
 const { BakongKHQR, khqrData, IndividualInfo } = require('bakong-khqr');
 const QRCode = require('qrcode');
-const crypto = require('crypto');
 
 const API_BASE = String(process.env.BAKONG_API_URL || 'https://api-bakong.nbc.gov.kh').replace(/\/+$/, '');
 const TOKEN = String(process.env.BAKONG_TOKEN || '').trim();
@@ -38,7 +37,7 @@ async function generateDepositQR({ amountMinor, currency, billNumber }) {
     terminalLabel: 'Wallet',
     purposeOfTransaction: 'Wallet top-up',
     languagePreference: 'km',
-    expirationTimestamp: expiresAt
+    expirationTimestamp: String(expiresAt)
   };
   const info = new IndividualInfo(ACCOUNT_ID, MERCHANT_NAME, MERCHANT_CITY, optionalData);
   const result = new BakongKHQR().generateIndividual(info);
