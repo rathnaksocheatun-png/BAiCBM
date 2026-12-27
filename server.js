@@ -80,6 +80,24 @@ async function initDatabase() {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
 
+      CREATE TABLE IF NOT EXISTS baicbm_marketplace_skills (
+        id BIGSERIAL PRIMARY KEY, seller_id INTEGER NOT NULL REFERENCES baicbm_users(id) ON DELETE CASCADE,
+        platform VARCHAR(16) NOT NULL CHECK (platform IN ('claude','gemini')),
+        title VARCHAR(160) NOT NULL, description TEXT NOT NULL DEFAULT '', image_url TEXT NOT NULL DEFAULT '',
+        price_minor BIGINT NOT NULL CHECK (price_minor > 0), currency VARCHAR(3) NOT NULL CHECK (currency IN ('USD','KHR')),
+        content TEXT NOT NULL, active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS baicbm_marketplace_platform_idx ON baicbm_marketplace_skills(platform,active,created_at DESC);
+      CREATE TABLE IF NOT EXISTS baicbm_marketplace_purchases (
+        id BIGSERIAL PRIMARY KEY, buyer_id INTEGER NOT NULL REFERENCES baicbm_users(id) ON DELETE CASCADE,
+        listing_id BIGINT NOT NULL REFERENCES baicbm_marketplace_skills(id) ON DELETE RESTRICT,
+        seller_id INTEGER NOT NULL REFERENCES baicbm_users(id) ON DELETE CASCADE,
+        amount_minor BIGINT NOT NULL CHECK (amount_minor > 0), currency VARCHAR(3) NOT NULL CHECK (currency IN ('USD','KHR')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE(buyer_id,listing_id)
+      );
+      CREATE INDEX IF NOT EXISTS baicbm_marketplace_purchases_buyer_idx ON baicbm_marketplace_purchases(buyer_id,created_at DESC);
+
       CREATE TABLE IF NOT EXISTS baicbm_users (
         id SERIAL PRIMARY KEY,
         username VARCHAR(40) NOT NULL UNIQUE,
@@ -761,6 +779,74 @@ app.delete('/api/skills/:id', async (req, res) => {
 });
 
 // ==================== AI SERVER-SIDE PROXIES ====================
+
+/* ==================== SKILL MARKETPLACE ==================== */
+app.get('/api/marketplace/skills', async (req,res) => {
+  if(!requireDb(res)) return;
+  const platform=String(req.query.platform||'').toLowerCase();
+  if(!['claude','gemini'].includes(platform)) return res.status(400).json({ok:false,error:'Invalid platform'});
+  try {
+    const r=await pool.query('SELECT m.id,m.platform,m.title,m.description,m.image_url,m.price_minor,m.currency,m.seller_id,u.username AS seller_name,m.created_at,(m.seller_id=$2) AS is_owner,EXISTS(SELECT 1 FROM baicbm_marketplace_purchases p WHERE p.listing_id=m.id AND p.buyer_id=$2) AS purchased FROM baicbm_marketplace_skills m JOIN baicbm_users u ON u.id=m.seller_id WHERE m.platform=$1 AND m.active=TRUE ORDER BY m.created_at DESC LIMIT 100',[platform,req.user.id]);
+    res.json({ok:true,items:r.rows});
+  } catch(err){fail(res,err);}
+});
+app.post('/api/marketplace/skills',auth.limit('marketplace-publish',10,60*60*1000),async(req,res)=>{
+  if(!requireDb(res)) return;
+  const platform=String(req.body?.platform||'').toLowerCase();
+  const title=String(req.body?.title||'').trim().slice(0,160);
+  const description=String(req.body?.description||'').trim().slice(0,2000);
+  const imageUrl=String(req.body?.image_url||'').trim().slice(0,1000);
+  const content=String(req.body?.content||'').trim().slice(0,100000);
+  const currency=String(req.body?.currency||'USD').toUpperCase();
+  const priceMinor=Number(req.body?.price_minor);
+  if(!['claude','gemini'].includes(platform)||!title||!content||!['USD','KHR'].includes(currency)||!Number.isSafeInteger(priceMinor)||priceMinor<1||priceMinor>100000000)
+    return res.status(400).json({ok:false,error:'សូមបំពេញចំណងជើង មាតិកា និងតម្លៃឱ្យត្រឹមត្រូវ។'});
+  if(imageUrl){try{const u=new URL(imageUrl);if(u.protocol!=='https:')throw new Error();}catch(_){return res.status(400).json({ok:false,error:'តំណរូបភាពត្រូវជា HTTPS URL ត្រឹមត្រូវ។'});}}
+  try{
+    const r=await pool.query('INSERT INTO baicbm_marketplace_skills(seller_id,platform,title,description,image_url,price_minor,currency,content) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,platform,title,description,image_url,price_minor,currency,created_at',[req.user.id,platform,title,description,imageUrl,priceMinor,currency,content]);
+    res.status(201).json({ok:true,item:r.rows[0]});
+  }catch(err){fail(res,err);}
+});
+app.post('/api/marketplace/skills/:id/purchase',auth.limit('marketplace-purchase',20,60*60*1000),async(req,res)=>{
+  if(!requireDb(res)) return;
+  const listingId=Number(req.params.id);
+  if(!Number.isSafeInteger(listingId)||listingId<=0)return res.status(400).json({ok:false,error:'Invalid skill id'});
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const found=await client.query('SELECT id,seller_id,price_minor,currency,active FROM baicbm_marketplace_skills WHERE id=$1 FOR UPDATE',[listingId]);
+    if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({ok:false,error:'រកមិនឃើញ Skill នេះទេ។'});}
+    const item=found.rows[0];
+    if(!item.active){await client.query('ROLLBACK');return res.status(404).json({ok:false,error:'Skill នេះមិនមានលក់ទៀតទេ។'});}
+    if(Number(item.seller_id)===Number(req.user.id)){await client.query('ROLLBACK');return res.status(400).json({ok:false,error:'អ្នកមិនអាចទិញ Skill ផ្ទាល់ខ្លួនបានទេ។'});}
+    const old=await client.query('SELECT id FROM baicbm_marketplace_purchases WHERE buyer_id=$1 AND listing_id=$2',[req.user.id,listingId]);
+    if(old.rowCount){await client.query('COMMIT');return res.json({ok:true,already_purchased:true,purchase_id:old.rows[0].id});}
+    await client.query('INSERT INTO baicbm_wallet_balances(user_id,currency,balance_minor) VALUES($1,$2,0) ON CONFLICT(user_id,currency) DO NOTHING',[req.user.id,item.currency]);
+    const balance=await client.query('SELECT balance_minor FROM baicbm_wallet_balances WHERE user_id=$1 AND currency=$2 FOR UPDATE',[req.user.id,item.currency]);
+    if(BigInt(balance.rows[0].balance_minor)<BigInt(item.price_minor)){await client.query('ROLLBACK');return res.status(409).json({ok:false,error:'សមតុល្យ Wallet មិនគ្រប់គ្រាន់ទេ។ សូមបញ្ចូលប្រាក់ជាមុន។'});}
+    await client.query('INSERT INTO baicbm_wallet_balances(user_id,currency,balance_minor) VALUES($1,$2,0) ON CONFLICT(user_id,currency) DO NOTHING',[item.seller_id,item.currency]);
+    await client.query('UPDATE baicbm_wallet_balances SET balance_minor=balance_minor-$3,updated_at=NOW() WHERE user_id=$1 AND currency=$2',[req.user.id,item.currency,item.price_minor]);
+    await client.query('UPDATE baicbm_wallet_balances SET balance_minor=balance_minor+$3,updated_at=NOW() WHERE user_id=$1 AND currency=$2',[item.seller_id,item.currency,item.price_minor]);
+    const p=await client.query('INSERT INTO baicbm_marketplace_purchases(buyer_id,listing_id,seller_id,amount_minor,currency) VALUES($1,$2,$3,$4,$5) RETURNING id',[req.user.id,listingId,item.seller_id,item.price_minor,item.currency]);
+    const pid=p.rows[0].id;
+    await client.query("INSERT INTO baicbm_wallet_transactions(user_id,type,amount_minor,currency,reference_type,reference_id) VALUES($1,'debit',$2,$3,'marketplace_purchase',$4)",[req.user.id,item.price_minor,item.currency,pid]);
+    await client.query("INSERT INTO baicbm_wallet_transactions(user_id,type,amount_minor,currency,reference_type,reference_id) VALUES($1,'adjustment',$2,$3,'marketplace_sale',$4)",[item.seller_id,item.price_minor,item.currency,pid]);
+    await client.query('COMMIT');
+    res.status(201).json({ok:true,purchase_id:pid,message:'បានទិញ Skill ជោគជ័យ។'});
+  }catch(err){await client.query('ROLLBACK').catch(()=>{});if(err.code==='23505')return res.status(409).json({ok:false,error:'ការទិញនេះត្រូវបានដំណើរការរួចហើយ។'});fail(res,err);}
+  finally{client.release();}
+});
+app.get('/api/marketplace/skills/:id/content',async(req,res)=>{
+  if(!requireDb(res))return;
+  const id=Number(req.params.id);
+  if(!Number.isSafeInteger(id)||id<=0)return res.status(400).json({ok:false,error:'Invalid skill id'});
+  try{
+    const r=await pool.query('SELECT m.id,m.title,m.content FROM baicbm_marketplace_skills m WHERE m.id=$1 AND (m.seller_id=$2 OR EXISTS(SELECT 1 FROM baicbm_marketplace_purchases p WHERE p.listing_id=m.id AND p.buyer_id=$2))',[id,req.user.id]);
+    if(!r.rowCount)return res.status(403).json({ok:false,error:'ត្រូវទិញ Skill នេះជាមុនសិន។'});
+    res.json({ok:true,item:r.rows[0]});
+  }catch(err){fail(res,err);}
+});
+
 app.post('/api/ai/claude', async (req, res) => {
   const { prompt, model, system, apiKey } = req.body || {};
   const key = (process.env.ANTHROPIC_API_KEY || apiKey || '').trim();
