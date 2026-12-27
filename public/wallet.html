@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="km">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#07110e"><title>Wallet — BAiCBM</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#07110e;--panel:#0e1d17;--line:#244333;--text:#e8f5ed;--muted:#91a99a;--green:#39d98a;--red:#ff9292}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:22px;background:radial-gradient(ellipse at 15% 0%,#153b29 0,transparent 42%),var(--bg);color:var(--text);font-family:"Plus Jakarta Sans","Noto Sans Khmer",sans-serif}.wrap{max-width:900px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:24px}.brand{font-size:20px;font-weight:800}.btn{display:inline-block;border:1px solid var(--line);background:#13271e;color:var(--text);padding:10px 14px;border-radius:10px;text-decoration:none;font:inherit;cursor:pointer}.btn.primary{background:#176d46;border-color:#2d9c67;color:#fff}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px}.title{font-size:21px;margin:0 0 7px}.muted{color:var(--muted);font-size:13px;line-height:1.7}.balances{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.balance{flex:1;min-width:130px;background:#091710;border:1px solid var(--line);border-radius:12px;padding:14px}.balance small{display:block;color:var(--muted)}.balance strong{display:block;font-size:22px;margin-top:6px}.field{display:grid;gap:7px;margin-top:14px}.field label{font-size:13px;color:var(--muted)}input,select{width:100%;padding:12px;background:#08140f;border:1px solid var(--line);border-radius:10px;color:var(--text);font:inherit}.submit{margin-top:18px;width:100%;padding:13px;border:1px solid #2d9c67;border-radius:10px;background:#176d46;color:white;font:inherit;font-weight:700;cursor:pointer}.submit:disabled{opacity:.6}.notice{font-size:13px;color:var(--green);margin-top:12px;line-height:1.7}.error{color:var(--red)}.qrbox{margin-top:16px;text-align:center;border:1px dashed var(--line);border-radius:12px;padding:16px}.qrbox img{width:min(100%,300px);background:white;border-radius:10px;padding:8px}.qrbox h3{margin:8px 0}.history{margin-top:18px;width:100%;border-collapse:collapse}.history td,.history th{padding:11px 8px;text-align:left;border-bottom:1px solid var(--line);font-size:12px}.history th{color:var(--muted)}.status{font-weight:700}.hidden{display:none!important}@media(max-width:650px){body{padding:14px}.grid{grid-template-columns:1fr}.card{padding:16px}.title{font-size:19px}}
+</style></head>
+<body><main class="wrap">
+<header class="top"><div class="brand">BAiCBM · Wallet</div><a class="btn" href="/">ត្រឡប់ទៅ Studio</a></header>
+<section class="card">
+<h1 class="title">កាបូបប្រាក់របស់អ្នក</h1>
+<p class="muted">បញ្ចូលប្រាក់តាម Dynamic KHQR។ ប្រព័ន្ធនឹងពិនិត្យប្រតិបត្តិការជាមួយ Bakong ដោយស្វ័យប្រវត្តិ ហើយបញ្ចូលសមតុល្យតែក្រោយពេលទទួលបានការបញ្ជាក់ត្រឹមត្រូវ។</p>
+<div class="balances" id="balances"><div class="balance"><small>USD</small><strong>កំពុងទាញយក…</strong></div><div class="balance"><small>KHR</small><strong>កំពុងទាញយក…</strong></div></div>
+</section>
+<div class="grid" style="margin-top:14px">
+<section class="card">
+<h2 class="title">បញ្ចូលប្រាក់</h2>
+<form id="deposit-form">
+<div class="field"><label for="amount">ចំនួនទឹកប្រាក់</label><input id="amount" type="number" min="1" step="0.01" required placeholder="ឧ. 5.00"></div>
+<div class="field"><label for="currency">រូបិយប័ណ្ណ</label><select id="currency"><option value="USD">USD</option><option value="KHR">KHR</option></select></div>
+<button class="submit" id="create" type="submit">បង្កើត KHQR</button>
+<p class="notice" id="notice" aria-live="polite"></p>
+</form>
+</section>
+<section class="card">
+<h2 class="title">ការទូទាត់បច្ចុប្បន្ន</h2>
+<div class="qrbox hidden" id="qrbox">
+<img id="qr-image" alt="Dynamic Bakong KHQR">
+<h3 id="qr-amount"></h3>
+<p class="muted" id="qr-expiry"></p>
+<p class="notice" id="qr-status">កំពុងរង់ចាំការបង់ប្រាក់…</p>
+</div>
+<p class="muted" id="qr-empty">បង្កើត KHQR ដើម្បីចាប់ផ្តើមការទូទាត់។</p>
+</section>
+</div>
+<section class="card" style="margin-top:14px">
+<h2 class="title">ប្រវត្តិ Wallet</h2>
+<div style="overflow:auto"><table class="history"><thead><tr><th>កាលបរិច្ឆេទ</th><th>ប្រភេទ</th><th>ចំនួន</th><th>រូបិយប័ណ្ណ</th></tr></thead><tbody id="history"><tr><td colspan="4" class="muted">កំពុងទាញយក…</td></tr></tbody></table></div>
+</section>
+</main><script src="/js/wallet.js"></script></body></html>
