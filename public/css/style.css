@@ -102,4 +102,4 @@ svg.lucide,i[data-lucide]{width:16px;height:16px;flex-shrink:0;display:inline-bl
 .usage-row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .usage-track{height:6px;background:var(--line);border-radius:99px;overflow:hidden;margin:6px 0}
 #usage-bar{height:100%;width:100%;background:var(--primary)}
-@media(max-width:479px){.brand h1{display:none}}
+@media(max-width:479px){.brand h1{display:block;font-size:16px;line-height:1.25}.brand{gap:8px}}
