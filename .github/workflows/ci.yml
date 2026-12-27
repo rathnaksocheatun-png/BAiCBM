@@ -29,3 +29,5 @@ jobs:
           node --check public/js/session.js
           node --check public/js/admin.js
           node --check public/js/membership.js
+          node --check services/bakong.js
+          node --check public/js/wallet.js
