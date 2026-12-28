@@ -10,6 +10,8 @@ const bakong = require('./services/bakong');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
+// Temporary launch policy: all BAiCBM membership and Skill Marketplace access is free.
+// External AI provider usage can still incur charges with the provider.
 const DATABASE_URL = (process.env.DATABASE_URL || '').trim();
 
 app.set('trust proxy', 1); // Railway sits behind one proxy
@@ -95,9 +97,10 @@ async function initDatabase() {
       ALTER TABLE baicbm_skills ADD COLUMN IF NOT EXISTS owner_id INTEGER;
       ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'user';
       ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS membership_plan VARCHAR(40) NOT NULL DEFAULT 'free';
-      ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS membership_status VARCHAR(20) NOT NULL DEFAULT 'inactive';
+      ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS membership_status VARCHAR(20) NOT NULL DEFAULT 'active';
       ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS membership_expires_at TIMESTAMPTZ;
       ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+      UPDATE baicbm_users SET membership_plan='free', membership_status='active', membership_expires_at=NULL;
 
       CREATE TABLE IF NOT EXISTS baicbm_marketplace_skills (
         id BIGSERIAL PRIMARY KEY, seller_id INTEGER NOT NULL REFERENCES baicbm_users(id) ON DELETE CASCADE,
@@ -344,6 +347,7 @@ app.patch('/api/users/:id/membership', auth.requireAdmin, async (req, res) => {
 });
 
 app.post('/api/membership/payments', async (req, res) => {
+  return res.status(409).json({ ok:false, free_mode:true, error:'BAiCBM Membership កំពុងប្រើ Free Mode។ មិនចាំបាច់ដាក់ស្នើ ឬបង់ប្រាក់ទេ។' });
   if (!requireDb(res)) return;
   const plan = String(req.body?.plan || '').trim().toLowerCase();
   const amount = Number(req.body?.amount_minor);
@@ -808,7 +812,7 @@ app.get('/api/marketplace/skills', async (req,res) => {
   const platform=String(req.query.platform||'').toLowerCase();
   if(!['claude','gemini'].includes(platform)) return res.status(400).json({ok:false,error:'Invalid platform'});
   try {
-    const r=await pool.query('SELECT m.id,m.platform,m.title,m.description,m.image_url,m.price_minor,m.currency,m.seller_id,u.username AS seller_name,m.created_at,(m.seller_id=$2) AS is_owner,EXISTS(SELECT 1 FROM baicbm_marketplace_purchases p WHERE p.listing_id=m.id AND p.buyer_id=$2) AS purchased FROM baicbm_marketplace_skills m JOIN baicbm_users u ON u.id=m.seller_id WHERE m.platform=$1 AND m.active=TRUE ORDER BY m.created_at DESC LIMIT 100',[platform,req.user.id]);
+    const r=await pool.query('SELECT m.id,m.platform,m.title,m.description,m.image_url,m.price_minor,m.currency,m.seller_id,u.username AS seller_name,m.created_at,(m.seller_id=$2) AS is_owner,TRUE AS purchased FROM baicbm_marketplace_skills m JOIN baicbm_users u ON u.id=m.seller_id WHERE m.platform=$1 AND m.active=TRUE ORDER BY m.created_at DESC LIMIT 100',[platform,req.user.id]);
     res.json({ok:true,items:r.rows});
   } catch(err){fail(res,err);}
 });
@@ -832,6 +836,14 @@ app.post('/api/marketplace/skills',auth.limit('marketplace-publish',10,60*60*100
 app.post('/api/marketplace/skills/:id/purchase',auth.limit('marketplace-purchase',20,60*60*1000),async(req,res)=>{
   if(!requireDb(res)) return;
   const listingId=Number(req.params.id);
+  // Free launch mode: grant access without touching wallet balances or payment ledgers.
+  if (Number.isSafeInteger(listingId) && listingId > 0) {
+    try {
+      const freeItem = await pool.query('SELECT id FROM baicbm_marketplace_skills WHERE id=$1 AND active=TRUE', [listingId]);
+      if (!freeItem.rowCount) return res.status(404).json({ok:false,error:'Skill នេះមិនមានទៀតទេ។'});
+      return res.json({ok:true,free_access:true,message:'បានបើកការចូលប្រើ Skill ដោយឥតគិតថ្លៃ។'});
+    } catch (err) { return fail(res,err); }
+  }
   if(!Number.isSafeInteger(listingId)||listingId<=0)return res.status(400).json({ok:false,error:'Invalid skill id'});
   const client=await pool.connect();
   try{
@@ -863,7 +875,7 @@ app.get('/api/marketplace/skills/:id/content',async(req,res)=>{
   const id=Number(req.params.id);
   if(!Number.isSafeInteger(id)||id<=0)return res.status(400).json({ok:false,error:'Invalid skill id'});
   try{
-    const r=await pool.query('SELECT m.id,m.title,m.content FROM baicbm_marketplace_skills m WHERE m.id=$1 AND (m.seller_id=$2 OR EXISTS(SELECT 1 FROM baicbm_marketplace_purchases p WHERE p.listing_id=m.id AND p.buyer_id=$2))',[id,req.user.id]);
+    const r=await pool.query('SELECT m.id,m.title,m.content FROM baicbm_marketplace_skills m WHERE m.id=$1 AND (TRUE OR m.seller_id=$2 OR EXISTS(SELECT 1 FROM baicbm_marketplace_purchases p WHERE p.listing_id=m.id AND p.buyer_id=$2))',[id,req.user.id]);
     if(!r.rowCount)return res.status(403).json({ok:false,error:'ត្រូវទិញ Skill នេះជាមុនសិន។'});
     res.json({ok:true,item:r.rows[0]});
   }catch(err){fail(res,err);}

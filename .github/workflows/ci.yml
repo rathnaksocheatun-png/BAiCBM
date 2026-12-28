@@ -31,3 +31,4 @@ jobs:
           node --check public/js/membership.js
           node --check services/bakong.js
           node --check public/js/wallet.js
+          node --check public/js/app.js
