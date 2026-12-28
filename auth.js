@@ -138,7 +138,7 @@ module.exports = function createAuth(getPool) {
     const username = 'u_' + crypto.randomBytes(8).toString('hex');
     const passHash = await hashPassword(password);
     const result = await pool.query(
-      'INSERT INTO baicbm_users (username, email, name, pass_hash) VALUES ($1, $2, $3, $4) RETURNING id, username, pass_hash',
+      'INSERT INTO baicbm_users (username, email, name, pass_hash, membership_plan, membership_status, membership_expires_at) VALUES ($1, $2, $3, $4, 'free', 'active', NULL) RETURNING id, username, pass_hash',
       [username, email, name, passHash]
     );
     issue(req, res, result.rows[0], passHash);
