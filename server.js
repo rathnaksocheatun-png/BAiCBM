@@ -100,7 +100,7 @@ async function initDatabase() {
       ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS membership_status VARCHAR(20) NOT NULL DEFAULT 'active';
       ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS membership_expires_at TIMESTAMPTZ;
       ALTER TABLE baicbm_users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
-      UPDATE baicbm_users SET membership_plan='free', membership_status='active', membership_expires_at=NULL WHERE membership_plan='free';
+      UPDATE baicbm_users SET membership_plan='free', membership_status='active', membership_expires_at=NULL;
 
       CREATE TABLE IF NOT EXISTS baicbm_marketplace_skills (
         id BIGSERIAL PRIMARY KEY, seller_id INTEGER NOT NULL REFERENCES baicbm_users(id) ON DELETE CASCADE,
@@ -811,7 +811,7 @@ app.get('/api/marketplace/skills', async (req,res) => {
   const platform=String(req.query.platform||'').toLowerCase();
   if(!['claude','gemini'].includes(platform)) return res.status(400).json({ok:false,error:'Invalid platform'});
   try {
-    const r=await pool.query('SELECT m.id,m.platform,m.title,m.description,m.image_url,m.price_minor,m.currency,m.seller_id,u.username AS seller_name,m.created_at,(m.seller_id=$2) AS is_owner,EXISTS(SELECT 1 FROM baicbm_marketplace_purchases p WHERE p.listing_id=m.id AND p.buyer_id=$2) AS purchased FROM baicbm_marketplace_skills m JOIN baicbm_users u ON u.id=m.seller_id WHERE m.platform=$1 AND m.active=TRUE ORDER BY m.created_at DESC LIMIT 100',[platform,req.user.id]);
+    const r=await pool.query('SELECT m.id,m.platform,m.title,m.description,m.image_url,m.price_minor,m.currency,m.seller_id,u.username AS seller_name,m.created_at,(m.seller_id=$2) AS is_owner,TRUE AS purchased FROM baicbm_marketplace_skills m JOIN baicbm_users u ON u.id=m.seller_id WHERE m.platform=$1 AND m.active=TRUE ORDER BY m.created_at DESC LIMIT 100',[platform,req.user.id]);
     res.json({ok:true,items:r.rows});
   } catch(err){fail(res,err);}
 });
