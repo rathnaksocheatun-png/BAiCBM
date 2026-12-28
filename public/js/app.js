@@ -1117,13 +1117,13 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
           if(!response.ok||!data.ok) throw new Error(data.error||'មិនអាចទាញយក Skill បានទេ។');
           if(!data.items.length){target.innerHTML='<div class="card hint" style="grid-column:1/-1">មិនទាន់មាន Skill ដាក់លក់ទេ។ អ្នកអាចដាក់ Skill ដំបូងនៅផ្នែកខាងឆ្វេង។</div>';return;}
           target.innerHTML=data.items.map(item=>{
-            const price=item.currency==='USD'?'$'+(Number(item.price_minor)/100).toFixed(2):Number(item.price_minor).toLocaleString()+'៛';
+            const price='ឥតគិតថ្លៃ';
             const cover=item.image_url
               ?'<img class="market-cover" src="'+escapeHtml(item.image_url)+'" alt="'+escapeHtml(item.title)+'" loading="lazy">'
               :'<div class="market-cover" role="img" aria-label="Skill cover" style="display:grid;place-items:center;color:white;font-size:25px;font-weight:800">'+(platform==='claude'?'C':'G')+'</div>';
             const action=item.is_owner||item.purchased
-              ?'<button class="btn btn-primary" type="button" data-market-content="'+item.id+'">'+(item.is_owner?'មើល Skill របស់ខ្ញុំ':'បើក Skill ដែលបានទិញ')+'</button>'
-              :'<button class="btn btn-primary" type="button" data-market-buy="'+item.id+'">ទិញ Skill · '+price+'</button>';
+              ?'<button class="btn btn-primary" type="button" data-market-content="'+item.id+'">'+(item.is_owner?'មើល Skill របស់ខ្ញុំ':'បើក Skill ឥតគិតថ្លៃ')+'</button>'
+              :'<button class="btn btn-primary" type="button" data-market-buy="'+item.id+'">ទទួល Skill ដោយឥតគិតថ្លៃ</button>';
             return '<article class="market-card">'+cover+'<div class="market-body"><div class="market-title">'+escapeHtml(item.title)+'</div><p class="market-desc">'+escapeHtml(item.description||'គ្មានការពិពណ៌នា')+'</p><div class="market-meta">ដោយ '+escapeHtml(item.seller_name||'BAiCBM Seller')+'</div><div class="market-price">'+price+'</div>'+action+'<pre class="market-content hidden" id="market-content-'+item.id+'"></pre></div></article>';
           }).join('');
         } catch(error) {
@@ -1156,13 +1156,13 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
         const buy=event.target.closest('[data-market-buy]');
         if(buy){
           const id=buy.dataset.marketBuy;
-          if(!confirm('បញ្ជាក់ការទិញ Skill នេះ? ប្រាក់នឹងត្រូវកាត់ពី Wallet របស់អ្នក។')) return;
+          if(!confirm('បើកការប្រើ Skill នេះដោយឥតគិតថ្លៃ?')) return;
           buy.disabled=true;
           try{
             const response=await fetch('/api/marketplace/skills/'+id+'/purchase',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
             const data=await response.json();
             if(!response.ok||!data.ok) throw new Error(data.error||'ការទិញបរាជ័យ។');
-            showToast(data.already_purchased?'អ្នកបានទិញ Skill នេះរួចហើយ។':'ទិញ Skill ជោគជ័យ!','ok');
+            showToast(data.already_purchased?'អ្នកបានបើក Skill នេះរួចហើយ។':'បានបើក Skill ឥតគិតថ្លៃជោគជ័យ!','ok');
             const panel=buy.closest('.tab-panel'); const platform=panel?.id.replace('panel-skill-',''); if(platform) await loadMarketplace(platform);
           }catch(error){showToast(error.message,'warn');buy.disabled=false;}
         }
