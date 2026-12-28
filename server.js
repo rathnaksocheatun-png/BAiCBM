@@ -347,6 +347,7 @@ app.patch('/api/users/:id/membership', auth.requireAdmin, async (req, res) => {
 });
 
 app.post('/api/membership/payments', async (req, res) => {
+  return res.status(409).json({ ok:false, free_mode:true, error:'BAiCBM Membership កំពុងប្រើ Free Mode។ មិនចាំបាច់ដាក់ស្នើ ឬបង់ប្រាក់ទេ។' });
   if (!requireDb(res)) return;
   const plan = String(req.body?.plan || '').trim().toLowerCase();
   const amount = Number(req.body?.amount_minor);
