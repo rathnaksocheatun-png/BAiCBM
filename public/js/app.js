@@ -1137,9 +1137,8 @@ ${scripts.map(s => `- \`scripts/${s}\``).join('\n') || '- None'}`;
           const button=form.querySelector('button[type="submit"]');
           const status=document.getElementById('market-status-'+platform);
           const fd=new FormData(form);
-          const price=Number(fd.get('price'));
-          const currency=String(fd.get('currency'));
-          const priceMinor=Math.round(price*(currency==='USD'?100:1));
+          const currency='USD';
+          const priceMinor=1; // Internal positive placeholder; buyers are never charged in Free Mode.
           button.disabled=true; status.textContent='កំពុងដាក់លក់...';
           try {
             const response=await fetch('/api/marketplace/skills',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({platform,title:fd.get('title'),description:fd.get('description'),image_url:fd.get('image_url'),price_minor:priceMinor,currency,content:fd.get('content')})});
